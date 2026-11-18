@@ -13,16 +13,36 @@ import { generateLoadSheet, type GeneratedLoadSheet } from '../domain/generate.j
 import { loadLibrary } from './libraryService.js';
 
 /**
+ * Text that is written onto a line of the script has to stay on that line.
+ *
+ * A name ends up in the comment that opens the file, and a field name ends up
+ * on the header line. Neither is escaped - ImpEx has no escaping to do it with
+ * - so a line break inside one starts a new line of script that nobody wrote
+ * on purpose, and a saved sheet or a history entry would carry it to whoever
+ * opened it next. Refused here, at the door, rather than cleaned up: a name
+ * with a line break in it is a paste that went wrong.
+ */
+const oneLine = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(max)
+    .regex(/^[^\u0000-\u001f\u007f]*$/, 'cannot contain a line break or a control character');
+
+/**
  * Zod strips what it does not declare, so a field added to the form has to be
  * added here too or it is silently dropped on the way in.
  */
 export const sheetRequestSchema = z.object({
-  name: z.string().trim().min(1).max(120),
-  itemType: z.string().trim().min(1).max(120),
+  name: oneLine(120),
+  // An item type is an identifier in SAP Commerce, and it is written straight
+  // after the operation on the header line.
+  itemType: z.string().trim().min(1).max(120).regex(/^\w+$/, 'is not an item type name'),
   fields: z
     .array(
       z.object({
-        name: z.string().trim().min(1).max(200),
+        name: oneLine(200),
         variant: z.string().max(500).optional(),
         csvLabel: z.string().max(200).optional(),
       }),

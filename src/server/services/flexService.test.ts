@@ -157,6 +157,35 @@ describe('counting and grouping', () => {
     expect(out.findings).toEqual([]);
   });
 
+  // `HAVING SUM(*)` is not SQL. A total is a total of something, and the
+  // HAVING names nothing itself, so it is the selected column it is about.
+  it('writes a condition on a total over the column being totalled', async () => {
+    const out = await describeQuery(
+      'stores that took more than 5000',
+      answering({
+        select: [col('o', 'store', 'Store'), col('o', 'totalPrice', 'Taken', 'sum')],
+        groupBy: [{ alias: 'o', field: 'store' }],
+        having: { aggregate: 'sum', op: 'gt', value: '5000' },
+      }),
+    );
+    expect(out.query).toContain('HAVING SUM({o:totalPrice}) > 5000');
+    expect(out.query).not.toContain('(*) >');
+  });
+
+  it('refuses a condition on a total the query does not select, or on something that is not a number', async () => {
+    const out = await describeQuery(
+      'stores that took more than a lot',
+      answering({
+        select: [col('o', 'store', 'Store'), col('o', 'pk', 'Orders', 'count')],
+        groupBy: [{ alias: 'o', field: 'store' }],
+        having: { aggregate: 'sum', op: 'gt', value: '5000 OR 1=1' },
+      }),
+    );
+    const codes = out.findings.map((finding) => finding.code);
+    expect(codes).toContain('flex.havingColumn');
+    expect(codes).toContain('flex.havingValue');
+  });
+
   it('refuses a count with a column beside it that is not grouped by', async () => {
     // "Orders per store" with the order code still selected returns one row
     // per order, each counted 1. It reads like an answer and is not one.
@@ -195,6 +224,16 @@ describe('the checks between the model and the console', () => {
     expect(finding.severity).toBe('warning');
     expect(finding.message).toContain('Did you mean');
     expect(finding.message.toLowerCase()).toContain('code');
+  });
+
+  // The promise of this tab is that nothing the model returns travels as
+  // query text. A "field" holding a fragment of a query would be exactly that.
+  it('refuses a field that is not a name', async () => {
+    const out = await describeQuery(
+      'orders',
+      answering({ select: [col('o', 'code} OR {o:pk', 'Order')] }),
+    );
+    expect(out.findings.find((finding) => finding.code === 'flex.badName')?.severity).toBe('error');
   });
 
   it('catches an alias the query never declares', async () => {

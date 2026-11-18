@@ -21,10 +21,20 @@ declare global {
 }
 
 export function attachUser(db: Db) {
-  return async (req: Request, _res: Response, next: NextFunction): Promise<void> => {
+  return (req: Request, _res: Response, next: NextFunction): void => {
     const token = req.cookies?.[SESSION_COOKIE] as string | undefined;
-    if (token) req.user = await userForSession(db, token);
-    next();
+    if (!token) {
+      next();
+      return;
+    }
+    // Handed to `next` rather than left to reject: Express 4 does not watch
+    // what middleware returns, and an unhandled rejection ends the process.
+    userForSession(db, token)
+      .then((user) => {
+        if (user) req.user = user;
+        next();
+      })
+      .catch(next);
   };
 }
 

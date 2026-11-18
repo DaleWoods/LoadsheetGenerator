@@ -200,6 +200,34 @@ checking, and hides none of the result.
   attribute learned since. Keeping the output would make history a drawer of
   stale files, which is what this app replaces.
 
+- **A router is `asyncRouter()`, never `Router()`.** Express 4 ignores what a
+  handler returns, so an `async` handler that throws rejects into nothing and
+  Node ends the process - one error from the model or one dropped database
+  connection took the service down for everybody. `asyncRouter` (`http.ts`)
+  hands the rejection to `errorHandler`, which answers in JSON with a sentence
+  for the screen and logs what actually happened. Middleware registered
+  straight on the app has to do the same by hand, the way `attachUser` does.
+  `resilience.test.ts` holds this, and fails by hanging if it is undone.
+
+- **Text written onto a line of the script has to stay on that line.** ImpEx
+  has no escaping, so a line break in a sheet name, or a quote in an export
+  code, is a new line of script or the end of the line's own quoting. These are
+  refused, not cleaned: the request schema refuses control characters in names,
+  and `selectionProblems` refuses quotes, line breaks and anything that is not
+  a name where a name is written. Add the same check for any new value that
+  reaches the script as text.
+
+- **The page that builds a sheet stays mounted.** `Shell.tsx` hides it under
+  the other tabs rather than unmounting it, because unmounting threw away a
+  half-built sheet whenever somebody went to look something up. Opening a
+  sheet from the repository or the history is therefore an event, counted by a
+  nonce, not a prop the page is born with.
+
+- **The bootstrap administrator is applied once per value.** `app_meta`
+  remembers the credentials last applied; the same ones arriving again change
+  nothing. Resetting on every boot signed that administrator out on each
+  deploy and undid a password changed in the app.
+
 - **Schema changes go in a migration**, never in `schema.sql`. The baseline is
   applied first and the migrations after it, so a column in both breaks a fresh
   database.
@@ -218,7 +246,7 @@ checking, and hides none of the result.
 
 ## Before you say it works
 
-- `npm run build`
+- `npm run build` (it typechecks the server and the web page both)
 - `npx vitest run`
 - `README.md`, `CLAUDE.md` and `docs/decisions.md` updated if the change
   touched what they describe.

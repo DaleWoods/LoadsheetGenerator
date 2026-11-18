@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { asyncRouter } from '../http.js';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import { addressOf, record as audit } from '../services/auditService.js';
@@ -25,7 +26,7 @@ const saveSchema = z.object({
 
 /** `resolver` is injectable so the routes can be driven in tests without calling the model. */
 export function sheetRoutes(db: Db, resolver?: Resolver): Router {
-  const router = Router();
+  const router = asyncRouter();
 
   router.get('/modes', (_req, res) => {
     // Mode A needs a key; without one the field picker still works, and the UI
@@ -86,7 +87,7 @@ export function sheetRoutes(db: Db, resolver?: Resolver): Router {
       res.status(400).json({ error: 'That request does not make sense', detail: parsed.error.issues });
       return;
     }
-    const result = await saveToRepository(db, {
+    const { sheet, ...result } = await saveToRepository(db, {
       request: parsed.data.request,
       ...(parsed.data.name ? { name: parsed.data.name } : {}),
       ...(parsed.data.description ? { description: parsed.data.description } : {}),
@@ -94,7 +95,6 @@ export function sheetRoutes(db: Db, resolver?: Resolver): Router {
       ...(req.user ? { savedBy: req.user.username } : {}),
     });
     if (req.user) {
-      const sheet = await generateFromRequest(db, parsed.data.request);
       await record(db, {
         request: parsed.data.request,
         summary: `Saved to the repository${result.learned.length > 0 ? `, and ${result.learned.join(', ')} is now known` : ''}`,

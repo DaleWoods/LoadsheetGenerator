@@ -202,3 +202,26 @@ describe('an export that would pull the wrong rows', () => {
     expect(out.impex.content).toContain('UNVERIFIED COLUMN: isEditorsPick');
   });
 });
+
+describe('a selection that would break out of the line it is written on', () => {
+  // The query sits inside one quoted line of the script. A double quote ends
+  // that quoting just as a single quote ends a value inside the query.
+  it('refuses a code carrying either kind of quote, or a line break', () => {
+    for (const code of ['1733"1268', "1733'1268", '1733\n1268']) {
+      expect(selectionProblems({ kind: 'skuList', codes: [code] }).map((p) => p.code)).toContain('export.badCode');
+    }
+    expect(selectionProblems({ kind: 'skuList', codes: ['17331268'] })).toEqual([]);
+  });
+
+  it('refuses an attribute that is not a name, since it is written between braces', () => {
+    const problems = selectionProblems({ kind: 'attributeWildcard', attribute: 'code} or {p.pk', pattern: '%' });
+    expect(problems.map((p) => p.code)).toContain('export.badAttribute');
+    expect(selectionProblems({ kind: 'attributeWildcard', attribute: 'roundel', pattern: '%' })).toEqual([]);
+  });
+
+  it('refuses a target file that is not a plain file name', () => {
+    const problems = selectionProblems({ kind: 'skuWildcard', pattern: '173%', targetFile: 'out"" ); "#% evil' });
+    expect(problems.map((p) => p.code)).toContain('export.badTargetFile');
+    expect(selectionProblems({ kind: 'skuWildcard', pattern: '173%', targetFile: 'products.csv' })).toEqual([]);
+  });
+});

@@ -30,9 +30,9 @@ export const env = {
   cookieSecure: flag('SESSION_COOKIE_SECURE', optional('NODE_ENV') === 'production'),
   /**
    * The first way in. A fresh database has no accounts and sign-in needs one,
-   * so these create an administrator on boot - and setting them again resets
-   * that password, which is the way back when the only administrator is locked
-   * out.
+   * so these create an administrator on boot - and giving them a new password
+   * resets that account, which is the way back when the only administrator is
+   * locked out. The same values arriving again on a restart change nothing.
    */
   bootstrapAdmin: {
     username: optional('BOOTSTRAP_ADMIN_USERNAME'),

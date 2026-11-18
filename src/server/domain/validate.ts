@@ -441,3 +441,40 @@ function validateCsvBlock(
 export function hasErrors(findings: Finding[]): boolean {
   return findings.some((f) => f.severity === 'error');
 }
+
+/**
+ * The first few findings of each kind, and one line for the rest.
+ *
+ * The row checks say one thing per row, which is right for a slipped cell on
+ * row 14 and wrong for a paste that is one column out all the way down: that
+ * is fifty thousand copies of one sentence, sent to the browser on every
+ * keystroke and drawn as fifty thousand list items. The first few say what the
+ * problem is and where it starts; the count says how far it goes.
+ */
+export function capFindings(findings: Finding[], perKind = 20): Finding[] {
+  const seen = new Map<string, number>();
+  const kept: Finding[] = [];
+  const dropped = new Map<string, { finding: Finding; count: number }>();
+
+  for (const finding of findings) {
+    const kind = `${finding.severity}\u0000${finding.code}`;
+    const count = (seen.get(kind) ?? 0) + 1;
+    seen.set(kind, count);
+    if (count <= perKind) {
+      kept.push(finding);
+      continue;
+    }
+    const overflow = dropped.get(kind);
+    if (overflow) overflow.count++;
+    else dropped.set(kind, { finding, count: 1 });
+  }
+
+  for (const { finding, count } of dropped.values()) {
+    kept.push({
+      severity: finding.severity,
+      code: finding.code,
+      message: `...and ${count.toLocaleString('en-GB')} more row${count === 1 ? '' : 's'} with the same problem as the ${perKind} above.`,
+    });
+  }
+  return kept;
+}

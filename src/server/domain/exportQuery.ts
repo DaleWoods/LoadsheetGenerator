@@ -5,13 +5,12 @@
  * product codes, a code wildcard, and a wildcard on some other attribute (the
  * Roundel and Special Brand wildcard exports).
  *
- * A caveat worth keeping in view: the supplied extraction captured every export
- * script's header line but not its `setTargetFile` / `exportItems` lines, so the
- * mechanics here are written from the ImpEx documentation rather than copied
- * from a script WOSG has run. That is why a generated export says so in its own
- * comments and in the findings - the same treatment an unverified attribute
- * gets. Replace this with their wording once a real export script is to hand;
- * the header line and the column order above it are already theirs.
+ * The query, the `setTargetFile` line above it and the
+ * `exportItemsFlexibleSearch` line that runs it are all copied from the export
+ * scripts in `docs/wosg-loadsheets/`, and `exportShape.test.ts` holds the
+ * generator to three of them line for line. An earlier version wrote them from
+ * the ImpEx documentation, and that is the version that failed in HAC with
+ * nothing to say.
  */
 
 import type { ExportSelection } from '../../shared/spec.js';
@@ -180,24 +179,32 @@ export interface SelectionProblem {
   message: string;
 }
 
-/** What is missing or unusable about a selection, before anything is written. */
+/**
+ * What is missing or unusable about a selection, before anything is written.
+ *
+ * Everything in a selection is written into one quoted line of the script:
+ *
+ *   "#% impex.exportItemsFlexibleSearch(""select ... where {p.code} in ('1', '2') ""); "
+ *
+ * A single quote ends a value early inside the query; a double quote ends the
+ * line's own quoting; a line break ends the line. Each is refused rather than
+ * escaped. A code carrying one was pasted from somewhere that mangled it, and
+ * guessing what was meant is how the wrong rows get exported.
+ */
 export function selectionProblems(selection: ExportSelection): SelectionProblem[] {
   const problems: SelectionProblem[] = [];
-  const carriesQuote = (value: string): boolean => value.includes("'");
+  const breaksOut = (value: string): boolean => /['"\u0000-\u001f\u007f]/.test(value);
 
   if (selection.kind === 'skuList') {
     const codes = (selection.codes ?? []).map((code) => code.trim()).filter((code) => code.length > 0);
     if (codes.length === 0) {
       problems.push({ code: 'export.noCodes', message: 'An export by list needs at least one code.' });
     }
-    // Refused rather than escaped: a quote in a product code means the list was
-    // pasted from somewhere that mangled it, and guessing what was meant is how
-    // the wrong rows get exported.
-    const quoted = codes.filter(carriesQuote);
-    if (quoted.length > 0) {
+    const bad = codes.filter(breaksOut);
+    if (bad.length > 0) {
       problems.push({
         code: 'export.badCode',
-        message: `${quoted.length} code${quoted.length === 1 ? '' : 's'} contain a quote character. Check what was pasted.`,
+        message: `${bad.length} code${bad.length === 1 ? '' : 's'} contain a quote character or a line break. Check what was pasted.`,
       });
     }
   }
@@ -209,12 +216,29 @@ export function selectionProblems(selection: ExportSelection): SelectionProblem[
     });
   }
 
-  if (selection.kind === 'attributeWildcard' && !(selection.attribute ?? '').trim()) {
-    problems.push({ code: 'export.noAttribute', message: 'Choose the attribute to match on.' });
+  if (selection.kind === 'attributeWildcard') {
+    const attribute = (selection.attribute ?? '').trim();
+    if (!attribute) {
+      problems.push({ code: 'export.noAttribute', message: 'Choose the attribute to match on.' });
+    } else if (!/^\w+$/.test(attribute)) {
+      // It goes between braces as `{p.attribute}`, so it has to be a name.
+      problems.push({
+        code: 'export.badAttribute',
+        message: `"${attribute}" is not an attribute name, so the query cannot match on it.`,
+      });
+    }
   }
 
-  if (carriesQuote(selection.pattern ?? '')) {
-    problems.push({ code: 'export.badPattern', message: 'A pattern cannot contain a quote character.' });
+  if (selection.kind !== 'skuList' && breaksOut(selection.pattern ?? '')) {
+    problems.push({ code: 'export.badPattern', message: 'A pattern cannot contain a quote character or a line break.' });
+  }
+
+  const target = selection.targetFile?.trim();
+  if (target && !/^[\w.\- ]+$/.test(target)) {
+    problems.push({
+      code: 'export.badTargetFile',
+      message: 'The file the export writes can only be named with letters, numbers, dots, dashes and spaces.',
+    });
   }
 
   return problems;

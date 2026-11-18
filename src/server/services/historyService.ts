@@ -112,7 +112,15 @@ export async function listHistory(db: Db, options: { limit?: number; username?: 
         limit,
       ])
     : await db.all<Row>('SELECT * FROM generation ORDER BY created_at DESC LIMIT ?', [limit]);
-  return rows.map(toEntry);
+  /*
+   * The list is for choosing one, and what is chosen is then fetched whole by
+   * `getEntry`. Sending every entry's rows with the list meant fifty sheets'
+   * worth of pasted data crossing the wire to draw fifty one-line summaries.
+   */
+  return rows.map(toEntry).map((entry) => {
+    const { rows: _rows, ...request } = entry.request;
+    return { ...entry, request };
+  });
 }
 
 export async function getEntry(db: Db, id: string): Promise<HistoryEntry | undefined> {

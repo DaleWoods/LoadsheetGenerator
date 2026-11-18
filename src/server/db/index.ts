@@ -116,6 +116,11 @@ export async function createDb(options?: { driver?: Dialect; sqliteFile?: string
       ssl: env.db.ssl ? { rejectUnauthorized: false } : undefined,
       max: 10,
     });
+    // An idle connection that the database closes - a restart, a maintenance
+    // window - is reported as an 'error' event on the pool, and an 'error'
+    // event with no listener is thrown. The pool replaces the connection by
+    // itself; all this has to do is not let that end the process.
+    pool.on('error', (error: Error) => console.error('database connection dropped:', error.message));
     return new PostgresDb(pool, true);
   }
 

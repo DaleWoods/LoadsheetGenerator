@@ -54,8 +54,10 @@ services:
       # --- The first way in ----------------------------------------------
       # THE TWO VALUES YOU MUST SET. A fresh database has no accounts, and
       # sign-in needs one, so the service creates this administrator on boot.
-      # Setting them again later resets that password, which is the way back in
-      # if the only administrator is ever locked out.
+      # Changing the password here later resets that account, which is the way
+      # back in if the only administrator is ever locked out. Leaving it as it
+      # is changes nothing: a deploy does not sign the administrator out, and
+      # does not undo a password they have since changed in the app.
       #
       # The password needs at least 10 characters; the service refuses to start
       # with a weaker one rather than running with a guessable administrator.

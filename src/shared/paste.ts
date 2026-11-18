@@ -19,12 +19,21 @@ export interface AlignedRows {
   ragged: number;
 }
 
+/**
+ * A tab anywhere on the first line settles it.
+ *
+ * This used to count: tabs had to outnumber the commas. But what gets pasted
+ * out of Excel is tab-separated whatever is in the cells, and the cells here
+ * are product descriptions - "Steel, 41mm, automatic" has two commas, so a
+ * two-column paste of code and description was read as comma-separated and
+ * came apart in the middle of the sentence. A tab inside a comma-separated
+ * line is the rare thing; a comma inside a pasted cell is every day.
+ */
 function detectDelimiter(text: string): string {
   const firstLine = text.split(/\r?\n/, 1)[0] ?? '';
-  const tabs = (firstLine.match(/\t/g) ?? []).length;
+  if (firstLine.includes('\t')) return '\t';
   const commas = (firstLine.match(/,/g) ?? []).length;
   const semicolons = (firstLine.match(/;/g) ?? []).length;
-  if (tabs >= commas && tabs >= semicolons && tabs > 0) return '\t';
   if (semicolons > commas) return ';';
   return ',';
 }

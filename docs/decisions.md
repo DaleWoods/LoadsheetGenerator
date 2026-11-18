@@ -725,3 +725,81 @@ on everything touching `code` is one nobody reads by the second week.
 This is also the first thing in the app that produces real failures to work
 from. Up to now a HAC rejection reached me as a screenshot in a chat, if at
 all; now it is recorded next to the sheet that caused it.
+
+## The review: what was found by reading everything, and what was left alone
+
+A full read of the app, looking for what would go wrong rather than what to
+add. Most of what it found was the same shape: something that works every time
+it is tried by hand, and fails in a way nobody sees until it happens on the
+deployment.
+
+**A handler that threw ended the process.** Express 4 does not look at what an
+async handler returns. The routes were all async, so an error from the model,
+or a database connection dropping, was an unhandled rejection - and Node ends
+the process on one. Render restarts it, so from outside it looked like a slow
+request; in fact everybody's in-flight work went with it. Every router is now
+an `asyncRouter`, with one error handler that answers in JSON. The PostgreSQL
+pool had the same fault from the other side: an idle connection closed by the
+database is an `error` event, and an `error` event nobody listens for is
+thrown.
+
+**Every deploy signed the administrator out.** The bootstrap account was reset
+on each boot "so setting the variables again gets you back in" - but on a
+deployment they are always set, so every restart put the password back to the
+dashboard's and ended that account's sessions. It now remembers what it last
+applied. *A different value* is the way back in; the same one does nothing.
+The first boot after this change, on an installation with nothing remembered,
+checks whether the account already has that password before touching it.
+
+**Going to another tab threw the sheet away.** The build page was rendered only
+while its tab was in front, so looking something up in the repository
+unmounted it - fields, pasted rows, description and all - and coming back
+re-applied whatever had last been opened from the history. It is now kept
+mounted and hidden.
+
+**A paste with commas in it was read as comma-separated.** The delimiter was
+chosen by counting, and a two-column paste of code and description has one tab
+and, in any real description, more commas than that. A tab on the first line
+now settles it. The same data going the other way - rows the app writes into
+the paste box - is now quoted where a cell holds a tab or a line break.
+
+**`HAVING SUM(*)` is not SQL.** A condition on a total was written over `*`
+whatever the aggregate. It is now written over the selected column with that
+aggregate, and refused when there is none. The query prompt also still told
+the model to ask a question rather than count - left over from before counting
+was supported, and contradicting the instruction two lines above it.
+
+**Names were written into scripts and queries as they stood.** A line break in
+a sheet name started a new line of the script; a double quote in an export code
+ended the line's quoting; a "field" in a query specification could carry a
+fragment of query. None of these needed an attacker, only a bad paste, and the
+repository and the history would have carried the result to the next person.
+All are refused now rather than escaped, because ImpEx has nothing to escape
+with and a cleaned-up value is a guess at what was meant.
+
+Smaller, all in the same commit: the history list no longer sends every
+entry's rows; a problem repeated down every row is said twenty times and then
+counted; the zip is compressed; the session is one query rather than two and
+is not looked up for stylesheets; expired sessions are cleared while the
+service runs, not only when it starts; a lapsed session shows the sign-in form
+instead of an error beside a button; signing in no longer accepts a 25MB body.
+
+### Left alone, and why
+
+- **The model.** Both describe boxes call `claude-opus-5`. `claude-opus-5-5`
+  is the current one and costs less, but it is not a drop-in: its default
+  effort is lower and thinking cannot be turned off. With no key in the
+  environment this was reviewed in, the change could not be tried against the
+  API, and a model change that has not been tried is not an optimisation.
+- **Effort.** Lowering it would shorten the wait on both describe boxes. That
+  is a trade against how well a vague request is read, and it wants measuring
+  on real requests rather than deciding by eye.
+- **Whose address the audit records.** It takes the first entry of
+  `X-Forwarded-For`, which a caller can set. The correct entry depends on how
+  many proxies sit in front of the service on Render, which cannot be seen
+  from here. For the same reason there is no sign-in limit per address alone:
+  if that address turned out to be shared, forty bad guesses would lock
+  everybody out.
+- **Ordering a query by its count.** "Stores by number of orders, most first"
+  cannot be expressed: `orderBy` names a column. It is an addition to what the
+  model returns, not a fix.

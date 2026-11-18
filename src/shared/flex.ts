@@ -11,8 +11,9 @@
  * `docs/wosg-flexisearch-queries.md` rather than designed from the
  * FlexibleSearch grammar: select with labels (43 of them), joins (32), where
  * (32), order by (11) and distinct (10) cover almost all of their work.
- * Subselects, CASE, GROUP BY and UNION are the tail, and a request that needs
- * one is answered with a question rather than a query that does not do it.
+ * Counting and grouping were added when they were asked for. Subselects, CASE
+ * and UNION are the tail, and a request that needs one is answered with a
+ * question rather than a query that does not do it.
  */
 
 export type Comparison = 'eq' | 'ne' | 'lt' | 'lte' | 'gt' | 'gte' | 'like' | 'in' | 'notIn' | 'isNull' | 'isNotNull';
@@ -123,6 +124,27 @@ function aggregated(column: SelectColumn): string {
   return `${column.aggregate.toUpperCase()}(${ref(column)})`;
 }
 
+/**
+ * What a HAVING compares: `COUNT(*)`, or the total it is a condition on.
+ *
+ * A count needs no column. A sum, an average, a minimum or a maximum does, and
+ * the HAVING carries none of its own - so it is the selected column with the
+ * same aggregate, which is the one the condition is about. This used to write
+ * `SUM(*)`, which is not SQL. With no such column selected there is nothing to
+ * name, and `flexValidate` says so.
+ */
+export function havingTarget(query: FlexQuery): string {
+  const having = query.having;
+  if (!having || having.aggregate === 'count') return 'COUNT(*)';
+  const column = query.select.find((candidate) => candidate.aggregate === having.aggregate);
+  return column ? aggregated(column) : `${having.aggregate.toUpperCase()}(*)`;
+}
+
+/** A type, alias or field: a name, optionally with a language as `name[en]`. */
+export function isFlexName(name: string): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*(\[[A-Za-z_]+\])?$/.test(name);
+}
+
 export function formatFlexQuery(query: FlexQuery): string {
   // An aggregated column takes `as` before its heading and a plain one does
   // not - both copied from their queries rather than made consistent.
@@ -151,8 +173,7 @@ export function formatFlexQuery(query: FlexQuery): string {
   }
   if (query.having) {
     const ops: Record<string, string> = { eq: '=', ne: '<>', lt: '<', lte: '<=', gt: '>', gte: '>=' };
-    const body = query.having.aggregate === 'count' ? 'COUNT(*)' : `${query.having.aggregate.toUpperCase()}(*)`;
-    parts.push(`HAVING ${body} ${ops[query.having.op] ?? '='} ${query.having.value}`);
+    parts.push(`HAVING ${havingTarget(query)} ${ops[query.having.op] ?? '='} ${query.having.value}`);
   }
   if (query.orderBy && query.orderBy.length > 0) {
     parts.push(

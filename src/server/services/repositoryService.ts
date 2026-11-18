@@ -20,7 +20,7 @@ import type { LibraryTemplate, SavedSheetRequest } from '../../shared/library.js
 import { formatColumn } from '../../shared/impex.js';
 import { slugForFiles } from '../domain/generate.js';
 import { getTemplate, loadLibrary, saveTemplate, deleteTemplate } from './libraryService.js';
-import { generateFromRequest, type SheetRequest } from './sheetService.js';
+import { generateFromRequest, type SheetRequest, type SheetResult } from './sheetService.js';
 
 export type Shelf = 'supplied' | 'saved';
 
@@ -180,6 +180,8 @@ export interface SaveResult {
   entry: RepositoryEntry;
   /** Attributes that were unverified and are now known, when it was saved as imported. */
   learned: string[];
+  /** The sheet as generated, so a caller recording the save need not generate it again. */
+  sheet: SheetResult;
 }
 
 /** A saved sheet gets its own id rather than overwriting one saved earlier. */
@@ -254,7 +256,7 @@ export async function saveToRepository(db: Db, input: SaveInput): Promise<SaveRe
       after.find(request.itemType, attribute) !== undefined && before.find(request.itemType, attribute) === undefined,
   );
 
-  return { entry: toEntry(template), learned };
+  return { entry: toEntry(template), learned, sheet };
 }
 
 export class NotRemovableError extends Error {}

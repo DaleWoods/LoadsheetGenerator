@@ -85,6 +85,9 @@ export async function packageLoadSheet(
   return {
     filename: `${base}.zip`,
     contentType: 'application/zip',
-    body: await zip.generateAsync({ type: 'nodebuffer' }),
+    // Compressed: a CSV is the most compressible thing there is, and the
+    // default was to store it as it stood. DEFLATE is the ordinary zip method
+    // and what any unzipper, HAC's included, expects.
+    body: await zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE', compressionOptions: { level: 6 } }),
   };
 }

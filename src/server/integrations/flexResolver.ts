@@ -12,12 +12,12 @@
  * this app can compute and show, and their queries write literal timestamps.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 import { z } from 'zod/v4';
 import { catalogsForPrompt } from '../../shared/catalogs.js';
 import { sitesForPrompt } from '../../shared/sites.js';
 import type { FlexLibrary } from '../library/flexLibrary.js';
+import { claude, specificationFrom } from './client.js';
 
 const fieldRef = z.object({
   alias: z.string().describe('The alias of the type this field is on, as declared in from or joins.'),
@@ -77,10 +77,12 @@ export const flexResolutionSchema = z.object({
     .object({
       aggregate: z.enum(['count', 'sum', 'avg', 'min', 'max']),
       op: z.enum(['eq', 'ne', 'lt', 'lte', 'gt', 'gte']),
-      value: z.string(),
+      value: z.string().describe('The number to compare against, as digits.'),
     })
     .nullable()
-    .describe('A condition on the count itself - "stores with more than 10 orders". Null when there is none.'),
+    .describe(
+      'A condition on the count or total itself - "stores with more than 10 orders". The aggregate must be one that is also selected, since that is the column it applies to. Null when there is none.',
+    ),
   orderBy: z
     .array(fieldRef.extend({ direction: z.enum(['asc', 'desc']) }))
     .describe('Ordering. Empty when it does not matter.'),
@@ -88,7 +90,7 @@ export const flexResolutionSchema = z.object({
     .string()
     .nullable()
     .describe(
-      'Set only when the request cannot be answered with this shape - it needs a subselect, a GROUP BY, a CASE or an aggregate - or when it is genuinely ambiguous. One question, in plain English. Otherwise null.',
+      'Set only when the request cannot be answered with this shape - it needs a subselect, a CASE or a UNION - or when it is genuinely ambiguous. One question, in plain English. Otherwise null.',
     ),
   summary: z.string().describe('One or two sentences saying what this query returns, for the person to check.'),
   notes: z.array(z.string()).describe('Anything worth saying: a date range you resolved, an assumption you made.'),
@@ -112,7 +114,7 @@ Work from the catalogue you are given, which is read out of the queries this tea
 - Dates are written as literal timestamps, 'YYYY-MM-DD HH:MM:SS'. Resolve a relative range yourself against the date you are given, and say in notes what range you used.
 - Never match on a PK. The catalogue lists a few they use, but a PK is a different row in every environment, so a query carrying one returns nothing when it is run somewhere else. Match on the code or the name instead, joining EnumerationValue where the field is an enum.
 - The sites, their order-number prefixes and the click-and-collect rule are given below. Use them: "UK orders" means the UK sites' prefixes or their base stores, and "direct orders, no click and collects" means order codes that do not begin with S. Never invent a prefix that is not listed.
-- Ask a clarifying question only when you genuinely cannot answer - the request needs a subselect, a GROUP BY, an aggregate or a CASE, which this shape does not carry - or when two readings would return different rows.`;
+- Ask a clarifying question only when you genuinely cannot answer - the request needs a subselect, a CASE or a UNION, which this shape does not carry - or when two readings would return different rows. Counting and grouping are not a reason to ask: the shape carries them.`;
 
 export function catalogueForPrompt(library: FlexLibrary, limit = 40): string {
   const lines: string[] = [sitesForPrompt(), '', catalogsForPrompt(), '', 'TYPES AND THE FIELDS THEY HAVE QUERIED', ''];
@@ -136,30 +138,25 @@ export interface FlexResolverInput {
 
 export type FlexResolver = (input: FlexResolverInput) => Promise<{ resolution: FlexResolution }>;
 
-export function anthropicFlexResolver(apiKey: string): FlexResolver {
-  const client = new Anthropic({ apiKey });
-  return async ({ description, library, today }) => {
-    const response = await client.messages.parse({
-      model: 'claude-opus-5',
-      // A query specification is a few hundred tokens. The headroom here is
-      // for a long IN list, not for thinking - and an unbounded ceiling is
-      // minutes of generation on a request somebody is watching, which is how
-      // a phone gives up on the connection and reports "failed to fetch".
-      max_tokens: 3000,
-      system: [
-        { type: 'text' as const, text: SYSTEM },
-        {
-          type: 'text' as const,
-          text: `Here is everything the app knows about querying, read out of the team's own queries.\n\n${catalogueForPrompt(library)}`,
-          cache_control: { type: 'ephemeral' as const },
-        },
-      ],
-      messages: [{ role: 'user' as const, content: `Today is ${today}.\n\n${description}` }],
-      output_config: { format: zodOutputFormat(flexResolutionSchema) },
-    });
+export const flexResolveWithClaude: FlexResolver = async ({ description, library, today }) => {
+  const response = await claude().messages.parse({
+    model: 'claude-opus-5',
+    // A query specification is a few hundred tokens. The headroom here is
+    // for a long IN list, not for thinking - and an unbounded ceiling is
+    // minutes of generation on a request somebody is watching, which is how
+    // a phone gives up on the connection and reports "failed to fetch".
+    max_tokens: 3000,
+    system: [
+      { type: 'text' as const, text: SYSTEM },
+      {
+        type: 'text' as const,
+        text: `Here is everything the app knows about querying, read out of the team's own queries.\n\n${catalogueForPrompt(library)}`,
+        cache_control: { type: 'ephemeral' as const },
+      },
+    ],
+    messages: [{ role: 'user' as const, content: `Today is ${today}.\n\n${description}` }],
+    output_config: { format: zodOutputFormat(flexResolutionSchema) },
+  });
 
-    const parsed = response.parsed_output;
-    if (!parsed) throw new Error('The model did not return a query specification that could be read.');
-    return { resolution: parsed };
-  };
-}
+  return { resolution: specificationFrom(response, 'query') };
+};

@@ -14,7 +14,6 @@
  * exists to prevent.
  */
 
-import Anthropic from '@anthropic-ai/sdk';
 import { zodOutputFormat } from '@anthropic-ai/sdk/helpers/zod';
 // zod/v4 rather than the package root: the SDK's `zodOutputFormat` helper is
 // typed against zod 4, which ships inside the same zod package. The routes use
@@ -24,6 +23,7 @@ import { catalogsForPrompt as wosgCatalogsForPrompt } from '../../shared/catalog
 import { sitesForPrompt } from '../../shared/sites.js';
 import type { Catalogue } from '../domain/catalogue.js';
 import { env } from '../config/env.js';
+import { claude, specificationFrom } from './client.js';
 
 /**
  * Every field is required and nullable rather than optional: a strict JSON
@@ -137,6 +137,8 @@ export type Resolver = (input: ResolverInput) => Promise<ResolverResult>;
  * append and remove is a judgement the request often settles.
  */
 export function catalogueForPrompt(catalogue: Catalogue): string {
+  const cached = promptText.get(catalogue);
+  if (cached !== undefined) return cached;
   const lines: string[] = ['# Sites', '', sitesForPrompt(), '', '# Catalogs', '', wosgCatalogsForPrompt(), '', '# Item types', ''];
   for (const type of catalogue.itemTypes) {
     lines.push(`- ${type.itemType} (${type.attributes} attributes, used by ${type.templates} of the team's sheets)`);
@@ -160,22 +162,26 @@ export function catalogueForPrompt(catalogue: Catalogue): string {
       }
     }
   }
-  return lines.join('\n');
+  const text = lines.join('\n');
+  promptText.set(catalogue, text);
+  return text;
 }
+
+/**
+ * The text for a catalogue, written once per catalogue.
+ *
+ * The catalogue object is itself cached until the library changes, so keying
+ * on it means the text is rebuilt exactly when it would differ - and is
+ * byte-for-byte the same in between, which is what the prompt cache needs.
+ */
+const promptText = new WeakMap<Catalogue, string>();
 
 export function isResolverConfigured(): boolean {
   return env.anthropicApiKey !== undefined;
 }
 
-let client: Anthropic | null = null;
-
-function getClient(): Anthropic {
-  if (!client) client = new Anthropic({ apiKey: env.anthropicApiKey });
-  return client;
-}
-
 export const resolveWithClaude: Resolver = async ({ description, catalogue }) => {
-  const response = await getClient().messages.parse({
+  const response = await claude().messages.parse({
     model: 'claude-opus-5',
     max_tokens: 8000,
     system: [
@@ -192,10 +198,8 @@ export const resolveWithClaude: Resolver = async ({ description, catalogue }) =>
     output_config: { format: zodOutputFormat(resolutionSchema) },
   });
 
-  const parsed = response.parsed_output;
-  if (!parsed) throw new Error('The model did not return a specification that could be read.');
   return {
-    resolution: parsed,
+    resolution: specificationFrom(response, 'load sheet'),
     usage: { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens },
   };
 };

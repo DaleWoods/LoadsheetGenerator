@@ -8,6 +8,7 @@ import { getDb, type Db } from './db/index.js';
 import { migrate } from './db/migrate.js';
 import { seedLibrary } from './library/seedLibrary.js';
 import { attachUser, requireUser } from './auth/middleware.js';
+import { errorHandler, noSuchEndpoint, securityHeaders } from './http.js';
 import { countTemplates } from './services/libraryService.js';
 import { bootstrapAdmin, countUsers, purgeExpiredSessions } from './services/userService.js';
 import { authRoutes } from './routes/auth.js';
@@ -46,37 +47,78 @@ export async function createApp(injected?: Db, resolver?: Resolver): Promise<exp
   }
 
   const app = express();
+  app.disable('x-powered-by');
   // Render terminates TLS in front of the service; without this, req.ip is the
   // proxy for every request and the login rate limit would count everyone as
   // one person.
   app.set('trust proxy', 1);
-  app.use(express.json({ limit: '25mb' }));
-  app.use(cookieParser());
+  app.use(securityHeaders(env.cookieSecure));
 
   app.get('/healthz', (_req, res) => res.json({ ok: true }));
 
-  app.use(attachUser(db));
+  /*
+   * The built page, before anything that reads the session: a stylesheet does
+   * not need to know who is asking, and looking the session up for every asset
+   * was a database round trip per file. Vite names each asset after its
+   * contents, so those can be kept for good; the page that points at them is
+   * never cached, or a deploy would leave browsers asking for files that have
+   * gone.
+   */
+  const web = path.join(here, '..', '..', 'dist-web');
+  const hasWeb = fs.existsSync(web);
+  if (hasWeb) {
+    app.use(
+      express.static(web, {
+        index: false,
+        setHeaders(res, file) {
+          const hashed = file.includes(`${path.sep}assets${path.sep}`);
+          res.setHeader('Cache-Control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+        },
+      }),
+    );
+  }
+
+  // Signing in takes two short strings. The large limit below is for pasted
+  // rows, and is only on offer to somebody who has already signed in.
+  app.use('/api/auth', express.json({ limit: '20kb' }));
+  app.use('/api', cookieParser(), attachUser(db));
   app.use('/api/auth', authRoutes(db));
 
   // Everything else behind /api needs a session. Applied to the whole surface
   // rather than route by route, so a route added later is protected by default.
-  app.use('/api', requireUser);
+  app.use('/api', requireUser, express.json({ limit: '25mb' }));
   app.use('/api/library', libraryRoutes(db));
   app.use('/api/sheets', sheetRoutes(db, resolver));
   app.use('/api/queries', queryRoutes(db));
   app.use('/api/audit', auditRoutes(db));
   app.use('/api/users', userRoutes(db));
+  app.use('/api', noSuchEndpoint);
 
-  const web = path.join(here, '..', '..', 'dist-web');
-  if (fs.existsSync(web)) {
-    app.use(express.static(web));
-    app.get('*', (_req, res) => res.sendFile(path.join(web, 'index.html')));
+  if (hasWeb) {
+    app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
+      res.sendFile(path.join(web, 'index.html'));
+    });
   }
+
+  app.use(errorHandler);
 
   return app;
 }
 
 if (process.argv[1] && import.meta.url.endsWith(path.basename(process.argv[1]))) {
-  const app = await createApp();
-  app.listen(env.port, () => console.log(`load sheet generator listening on ${env.port}`));
+  const db = await getDb();
+  const app = await createApp(db);
+  const server = app.listen(env.port, () => console.log(`load sheet generator listening on ${env.port}`));
+
+  // Sessions used to be cleared only on boot, so a service that stayed up kept
+  // every expired one. Unref'd, so it never holds the process open.
+  setInterval(() => void purgeExpiredSessions(db).catch((error) => console.error('session purge failed', error)), 6 * 60 * 60 * 1000).unref();
+
+  // A deploy stops the old instance with SIGTERM. Finishing what is in flight
+  // first means a download that started before the deploy still arrives.
+  process.on('SIGTERM', () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 10_000).unref();
+  });
 }

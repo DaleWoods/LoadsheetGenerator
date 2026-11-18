@@ -23,10 +23,14 @@ interface Props {
 
 export function NextSteps({ impex, impexFilename, csvFilename }: Props): JSX.Element {
   const include = readIncludeCall(impex);
+  // An export is one script and nothing to load: what somebody needs from it
+  // is the name of the file it will write, read off the script they hold.
+  const target = /impex\.setTargetFile\(\s*""(.+?)""\s*\)/.exec(impex)?.[1] ?? null;
+  const isExport = /impex\.exportItemsFlexibleSearch/.test(impex);
 
   return (
     <div className="next-steps">
-      <h3>In the zip</h3>
+      <h3>{csvFilename ? 'In the zip' : 'What you have'}</h3>
       <ul className="facts">
         <li>
           <code>{impexFilename}</code>
@@ -34,6 +38,17 @@ export function NextSteps({ impex, impexFilename, csvFilename }: Props): JSX.Ele
             <>
               {' '}
               and <code>{csvFilename}</code>. The script reads the CSV by name, so it has to keep that one.
+            </>
+          ) : isExport ? (
+            <>
+              {' '}
+              — one script, with no CSV to go with it.
+              {target ? (
+                <>
+                  {' '}
+                  It writes <code>{target}</code>.
+                </>
+              ) : null}
             </>
           ) : (
             <> — the rows are inside the script, so there is no second file.</>
@@ -50,8 +65,9 @@ export function NextSteps({ impex, impexFilename, csvFilename }: Props): JSX.Ele
           </li>
         ) : null}
         <li>
-          If it imports cleanly, say so below. That is what promotes the sheet to evidence and stops its fields being
-          flagged unverified next time.
+          {isExport
+            ? 'If it runs cleanly, say so below. That is what promotes the sheet to evidence and stops its fields being flagged unverified next time.'
+            : 'If it imports cleanly, say so below. That is what promotes the sheet to evidence and stops its fields being flagged unverified next time.'}
         </li>
       </ul>
     </div>

@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { fetchHistory, reportFailure, type HistoryEntry, type SheetRequest } from './api.js';
+import { fetchHistory, fetchHistoryEntry, reportFailure, type HistoryEntry, type SheetRequest } from './api.js';
 
 interface Props {
   onReuse: (request: SheetRequest) => void;
@@ -44,6 +44,17 @@ export function HistoryPanel({ onReuse }: Props): JSX.Element {
       setEntries((current) => current.map((entry) => (entry.id === id ? updated : entry)));
       setReporting(null);
       setNote('');
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  // The list carries each entry without its rows; the one being used again is
+  // fetched whole.
+  async function reuse(id: string): Promise<void> {
+    setError(null);
+    try {
+      onReuse((await fetchHistoryEntry(id)).request);
     } catch (err) {
       setError((err as Error).message);
     }
@@ -93,7 +104,7 @@ export function HistoryPanel({ onReuse }: Props): JSX.Element {
               <span className="muted">
                 {entry.username}, {when(entry.createdAt)}
               </span>
-              <button type="button" className="link" onClick={() => onReuse(entry.request)}>
+              <button type="button" className="link" onClick={() => void reuse(entry.id)}>
                 use this again
               </button>
               {entry.outcome !== 'failed' && reporting !== entry.id ? (

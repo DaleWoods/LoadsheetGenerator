@@ -16,6 +16,7 @@ import { QueriesPanel } from './QueriesPanel.js';
 import { RepositoryPanel } from './RepositoryPanel.js';
 import { LoginPage } from './LoginPage.js';
 import {
+  SESSION_ENDED,
   fetchItemTypes,
   fetchSession,
   queryModes,
@@ -32,7 +33,12 @@ export function Shell(): JSX.Element {
   const [known, setKnown] = useState(false);
   const [view, setView] = useState<View>('generator');
   /** A request picked out of the history, on its way back into the picker. */
-  const [reuse, setReuse] = useState<SheetRequest | null>(null);
+  const [reuse, setReuse] = useState<{ request: SheetRequest; nonce: number } | null>(null);
+  /** Counted, so opening the same sheet twice is still two openings. */
+  const openInBuilder = (request: SheetRequest): void => {
+    setReuse((current) => ({ request, nonce: (current?.nonce ?? 0) + 1 }));
+    setView('generator');
+  };
   const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
   const [queriesEnabled, setQueriesEnabled] = useState(false);
 
@@ -49,6 +55,18 @@ export function Shell(): JSX.Element {
       .then(setUser)
       .catch(() => setUser(null))
       .finally(() => setKnown(true));
+  }, []);
+
+  // The session ran out, or was ended, while the app was open. Asked again
+  // rather than assumed: the answer may be "signed in, but choose a password".
+  useEffect(() => {
+    const ended = (): void => {
+      fetchSession()
+        .then(setUser)
+        .catch(() => setUser(null));
+    };
+    window.addEventListener(SESSION_ENDED, ended);
+    return () => window.removeEventListener(SESSION_ENDED, ended);
   }, []);
 
   if (!known) return <div className="page" />;
@@ -124,7 +142,15 @@ export function Shell(): JSX.Element {
           </button>
         </span>
       </div>
-      {view === 'generator' ? <App reuse={reuse} /> : null}
+      {/*
+        * Kept mounted and hidden rather than rendered only when it is the tab
+        * in front. Unmounting it threw away a sheet that was half built - the
+        * fields, the pasted rows, the description - every time somebody went
+        * to look something up in the repository and came back.
+        */}
+      <div hidden={view !== 'generator'}>
+        <App reuse={reuse} />
+      </div>
       {view === 'queries' ? (
         <div className="page">
           <QueriesPanel enabled={queriesEnabled} />
@@ -135,21 +161,13 @@ export function Shell(): JSX.Element {
           <RepositoryPanel
             itemTypes={itemTypes}
             isAdmin={user.role === 'admin'}
-            onOpen={(request) => {
-              setReuse(request);
-              setView('generator');
-            }}
+            onOpen={openInBuilder}
           />
         </div>
       ) : null}
       {view === 'history' ? (
         <div className="page">
-          <HistoryPanel
-            onReuse={(request) => {
-              setReuse(request);
-              setView('generator');
-            }}
-          />
+          <HistoryPanel onReuse={openInBuilder} />
         </div>
       ) : null}
       {view === 'accounts' ? (

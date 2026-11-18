@@ -248,6 +248,40 @@ describe('history', () => {
     expect(entry.request.confirmedUnverified).toBeUndefined();
   });
 
+  // The list is for choosing one. Sending every entry's rows with it was fifty
+  // sheets of pasted data to draw fifty one-line summaries.
+  it('lists entries without their rows, and hands the rows over with the one that is opened', async () => {
+    await post('/api/sheets/package', {
+      name: 'With Rows',
+      itemType: 'Product',
+      fields: [{ name: 'metaKeywords' }],
+      rows: [
+        ['17331268', 'watch, steel'],
+        ['17331097', 'watch, gold'],
+      ],
+    });
+    const list = (await (await get('/api/sheets/history')).json()) as {
+      history: { id: string; name: string; rowCount: number; request: { rows?: string[][] } }[];
+    };
+    const listed = list.history.find((e) => e.name === 'With Rows')!;
+    expect(listed.request.rows).toBeUndefined();
+    expect(listed.rowCount).toBe(2);
+
+    const whole = (await (await get(`/api/sheets/history/${listed.id}`)).json()) as {
+      entry: { request: { rows?: string[][] } };
+    };
+    expect(whole.entry.request.rows).toHaveLength(2);
+  });
+
+  it('refuses a name that would start a new line of the script', async () => {
+    const response = await post('/api/sheets/preview', {
+      name: 'Innocent\n"#% something"',
+      itemType: 'Product',
+      fields: [{ name: 'metaKeywords' }],
+    });
+    expect(response.status).toBe(400);
+  });
+
   it('can be narrowed to one person', async () => {
     const mine = (await (await get('/api/sheets/history?mine=true')).json()) as { history: { username: string }[] };
     expect(mine.history.every((entry) => entry.username === 'dale')).toBe(true);

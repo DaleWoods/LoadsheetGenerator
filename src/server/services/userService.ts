@@ -160,8 +160,12 @@ export async function startSession(db: Db, userId: string, userAgent?: string): 
 }
 
 export async function userForSession(db: Db, token: string): Promise<User | undefined> {
-  const row = await db.get<{ user_id: string; expires_at: string }>(
-    'SELECT user_id, expires_at FROM user_session WHERE token_hash = ?',
+  // One query: this runs on every request behind /api, and the session and its
+  // user were two round trips to answer one question.
+  const row = await db.get<UserRow & { expires_at: string }>(
+    `SELECT u.*, s.expires_at AS expires_at
+       FROM user_session s JOIN app_user u ON u.id = s.user_id
+      WHERE s.token_hash = ?`,
     [hashToken(token)],
   );
   if (!row) return undefined;
@@ -169,9 +173,8 @@ export async function userForSession(db: Db, token: string): Promise<User | unde
     await db.run('DELETE FROM user_session WHERE token_hash = ?', [hashToken(token)]);
     return undefined;
   }
-  const user = await findById(db, row.user_id);
-  if (!user || user.disabled) return undefined;
-  return user;
+  const user = toUser(row);
+  return user.disabled ? undefined : user;
 }
 
 export async function endSession(db: Db, token: string): Promise<void> {
@@ -202,9 +205,31 @@ const attempts = new Map<string, { count: number; until: number }>();
 const MAX_ATTEMPTS = 8;
 const MAX_ATTEMPTS_PER_USER = 20;
 const LOCKOUT_MS = 5 * 60 * 1000;
+/** Past this many entries the expired ones are swept, so the map cannot grow without limit. */
+const SWEEP_AT = 5000;
 
 export function attemptKey(username: string, ip: string | undefined): string {
   return `${normaliseUsername(username)}|${ip ?? 'unknown'}`;
+}
+
+function limitFor(key: string): number {
+  return key.endsWith('|*') ? MAX_ATTEMPTS_PER_USER : MAX_ATTEMPTS;
+}
+
+/** A count whose window has passed is gone, not waiting to lock again on the next slip. */
+function failuresFor(key: string): { count: number; until: number } | undefined {
+  const record = attempts.get(key);
+  if (record && record.until <= Date.now()) {
+    attempts.delete(key);
+    return undefined;
+  }
+  return record;
+}
+
+function sweep(): void {
+  if (attempts.size < SWEEP_AT) return;
+  const now = Date.now();
+  for (const [key, record] of attempts) if (record.until <= now) attempts.delete(key);
 }
 
 /**
@@ -215,12 +240,15 @@ export function attemptKey(username: string, ip: string | undefined): string {
  * username-only count is the one that actually slows down guessing at a known
  * account; it is more generous, so a whole office sharing an address does not
  * lock each other out by fumbling their own passwords.
+ *
+ * There is deliberately no count per address alone. Behind a proxy the address
+ * the app sees may be shared by everybody, and a limit keyed on it would let
+ * forty bad guesses lock the whole team out of signing in.
  */
 function throttled(keys: string[]): { retryInSeconds: number } | null {
   for (const key of keys) {
-    const record = attempts.get(key);
-    const limit = key.endsWith('|*') ? MAX_ATTEMPTS_PER_USER : MAX_ATTEMPTS;
-    if (record && record.count >= limit && record.until > Date.now()) {
+    const record = failuresFor(key);
+    if (record && record.count >= limitFor(key)) {
       return { retryInSeconds: Math.ceil((record.until - Date.now()) / 1000) };
     }
   }
@@ -232,18 +260,17 @@ export async function signIn(db: Db, username: string, password: string, ip?: st
   const blocked = throttled(keys);
   if (blocked) return { ok: false, reason: 'throttled', retryInSeconds: blocked.retryInSeconds };
 
-  const user = await findByUsername(db, username);
+  const row = await db.get<UserRow>('SELECT * FROM app_user WHERE username = ?', [normaliseUsername(username)]);
   // The hash is verified even when there is no such account, so a wrong
   // username and a wrong password take the same time to answer.
-  const stored =
-    (await db.get<{ password_hash: string }>('SELECT password_hash FROM app_user WHERE username = ?', [
-      normaliseUsername(username),
-    ]))?.password_hash ?? 'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA';
+  const stored = row?.password_hash ?? 'scrypt$32768$8$1$AAAAAAAAAAAAAAAAAAAAAA$AAAAAAAAAAAAAAAAAAAAAA';
   const correct = await verifyPassword(password, stored);
+  const user = row ? toUser(row) : undefined;
 
   if (!user || !correct) {
+    sweep();
     for (const key of keys) {
-      attempts.set(key, { count: (attempts.get(key)?.count ?? 0) + 1, until: Date.now() + LOCKOUT_MS });
+      attempts.set(key, { count: (failuresFor(key)?.count ?? 0) + 1, until: Date.now() + LOCKOUT_MS });
     }
     return { ok: false, reason: 'unknown' };
   }
@@ -269,13 +296,42 @@ export interface BootstrapOptions {
   displayName?: string;
 }
 
+const BOOTSTRAP_MARKER = 'bootstrap_admin';
+
+/** Which bootstrap credentials were last applied: the username, and a hash of the password. */
+async function appliedBootstrap(db: Db): Promise<{ username: string; hash: string } | null> {
+  const row = await db.get<{ value: string }>('SELECT value FROM app_meta WHERE name = ?', [BOOTSTRAP_MARKER]);
+  if (!row) return null;
+  try {
+    const parsed = JSON.parse(row.value) as { username?: unknown; hash?: unknown };
+    return typeof parsed.username === 'string' && typeof parsed.hash === 'string'
+      ? { username: parsed.username, hash: parsed.hash }
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+async function rememberBootstrap(db: Db, username: string, password: string): Promise<void> {
+  const value = JSON.stringify({ username: normaliseUsername(username), hash: await hashPassword(password) });
+  await db.run('DELETE FROM app_meta WHERE name = ?', [BOOTSTRAP_MARKER]);
+  await db.run('INSERT INTO app_meta (name, value) VALUES (?, ?)', [BOOTSTRAP_MARKER, value]);
+}
+
 /**
  * Creates the first administrator from the environment, and resets that
- * account's password if it is set again later - which is the way back in when
- * the only administrator is locked out.
+ * account's password when the environment is given a *new* one - which is the
+ * way back in when the only administrator is locked out.
  *
  * A database with no accounts cannot be signed in to at all, so this is the
  * only route in on a fresh deployment.
+ *
+ * It used to reset on every boot. On a deployment the variables are always
+ * set, so that meant every deploy and every restart put the password back to
+ * the one in the dashboard - undoing a change the administrator had made in
+ * the app - and ended their sessions, signing them out mid-work. Now the
+ * credentials last applied are remembered, and the same ones arriving again
+ * are left alone.
  */
 export async function bootstrapAdmin(db: Db, options: BootstrapOptions): Promise<string | null> {
   const username = options.username?.trim();
@@ -285,7 +341,7 @@ export async function bootstrapAdmin(db: Db, options: BootstrapOptions): Promise
   const problem = passwordProblem(password);
   if (problem) throw new Error(`BOOTSTRAP_ADMIN_PASSWORD: ${problem}`);
 
-  const existing = await findByUsername(db, username);
+  const existing = await db.get<UserRow>('SELECT * FROM app_user WHERE username = ?', [normaliseUsername(username)]);
   if (!existing) {
     const user = await createUser(db, {
       username,
@@ -293,13 +349,27 @@ export async function bootstrapAdmin(db: Db, options: BootstrapOptions): Promise
       displayName: options.displayName ?? username,
       role: 'admin',
     });
+    await rememberBootstrap(db, username, password);
     return `created the administrator account ${user.username}`;
   }
 
+  const applied = await appliedBootstrap(db);
+  if (applied && applied.username === existing.username && (await verifyPassword(password, applied.hash))) {
+    return null;
+  }
+  // An installation from before this was remembered: nothing recorded, but the
+  // account already has this password, so there is nothing to reset - and
+  // resetting would sign its owner out for no reason.
+  if (!applied && (await verifyPassword(password, existing.password_hash))) {
+    await rememberBootstrap(db, username, password);
+    return null;
+  }
+
   await setPassword(db, existing.id, password);
-  if (existing.role !== 'admin' || existing.disabled) {
+  if (existing.role !== 'admin' || Number(existing.disabled) === 1) {
     await setRole(db, existing.id, 'admin');
     await setDisabled(db, existing.id, false);
   }
+  await rememberBootstrap(db, username, password);
   return `reset the password for ${existing.username}`;
 }

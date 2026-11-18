@@ -14,6 +14,7 @@
  * offset, both of which otherwise announce themselves an hour later in HAC.
  */
 
+import { useMemo } from 'react';
 import { parseCsv } from '../shared/csv.js';
 import type { Finding, Preview } from './api.js';
 
@@ -39,7 +40,12 @@ function FindingList({ findings }: { findings: Finding[] }): JSX.Element | null 
 
 /** The CSV as a sheet. A line of commas is not something anybody can check. */
 function CsvTable({ content, delimiter = ',' }: { content: string; delimiter?: string }): JSX.Element {
-  const rows = parseCsv(content, delimiter).filter((row) => row.some((cell) => cell !== ''));
+  // Parsed when the file changes, not on every render: five rows are shown,
+  // but the whole file is read to count them, and that file can be large.
+  const rows = useMemo(
+    () => parseCsv(content, delimiter).filter((row) => row.some((cell) => cell !== '')),
+    [content, delimiter],
+  );
   const [heading = [], ...body] = rows;
   const shown = body.slice(0, 5);
 

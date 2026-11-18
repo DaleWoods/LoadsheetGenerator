@@ -18,6 +18,7 @@ import { ExportPanel, parseCodes, type ExportSelection } from './ExportPanel.js'
 import { FieldPicker, type ChosenField } from './FieldPicker.js';
 import { NextSteps } from './NextSteps.js';
 import { SheetPreview } from './SheetPreview.js';
+import { csvCell } from '../shared/csv.js';
 import { alignPastedRows, fillKeys, parseCodeList } from '../shared/paste.js';
 
 /**
@@ -31,7 +32,18 @@ type DataSource = 'template' | 'paste';
 /** Load data in, or pull it out (§6.5). The same fields, a different question about rows. */
 type Direction = 'import' | 'export';
 
-export function App({ reuse }: { reuse?: SheetRequest | null } = {}): JSX.Element {
+/**
+ * Rows as the text the paste box holds: tab-separated, the way Excel pastes.
+ *
+ * Quoted where a cell needs it. Joining on a bare tab was right until a cell
+ * held a tab or a line break of its own - a product description, say - and
+ * then the row came back out of the box as two rows, or one column wider.
+ */
+function rowsAsText(rows: string[][]): string {
+  return rows.map((row) => row.map((cell) => csvCell(cell, '\t')).join('\t')).join('\n');
+}
+
+export function App({ reuse }: { reuse?: { request: SheetRequest; nonce: number } | null } = {}): JSX.Element {
   const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
   const [itemType, setItemType] = useState('Product');
   const [attributes, setAttributes] = useState<AttributeView[]>([]);
@@ -100,8 +112,14 @@ export function App({ reuse }: { reuse?: SheetRequest | null } = {}): JSX.Elemen
       // Rows the description carried are shown as text, so they can be checked
       // and corrected like any other paste.
       setDataSource('paste');
-      setPasted(request.rows.map((row) => row.join('\t')).join('\n'));
+      setPasted(rowsAsText(request.rows));
+    } else {
+      // Opening another sheet replaces this one; rows left over from the last
+      // would be loaded against columns they were never pasted for.
+      setDataSource('template');
+      setPasted('');
     }
+    setCodeList('');
     if (request.direction === 'export' && request.export) {
       setDirection('export');
       setSelection(request.export);
@@ -122,11 +140,16 @@ export function App({ reuse }: { reuse?: SheetRequest | null } = {}): JSX.Elemen
 
   // Reusing something from the history loads what was asked for, not the files
   // it produced - so it regenerates against today's library (§6.7).
-  const reuseKey = reuse ? JSON.stringify(reuse) : '';
+  // Keyed on the count rather than the content: the page now stays mounted, so
+  // opening the same entry a second time has to apply it a second time.
+  const reuseNonce = reuse?.nonce ?? 0;
   useEffect(() => {
-    if (reuse) applyRequest(reuse);
+    if (reuse) {
+      applyRequest(reuse.request);
+      window.scrollTo({ top: 0 });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reuseKey]);
+  }, [reuseNonce]);
 
   /**
    * The columns a paste has to line up with, taken from the last preview - the
@@ -244,6 +267,9 @@ export function App({ reuse }: { reuse?: SheetRequest | null } = {}): JSX.Elemen
     setRefusal(null);
     setConfirmedUnverified(false);
     setDownloaded(false);
+    // A different sheet is a sheet that has not been saved. Left set, the save
+    // box stayed hidden for whatever was built next.
+    setSaved(null);
     const controller = new AbortController();
     inFlight.current?.abort();
     inFlight.current = controller;
@@ -484,7 +510,7 @@ export function App({ reuse }: { reuse?: SheetRequest | null } = {}): JSX.Elemen
                     disabled={parseCodeList(codeList).length === 0}
                     onClick={() => {
                       const filled = fillKeys(aligned?.rows ?? [], parseCodeList(codeList));
-                      setPasted(filled.map((row) => row.join('\t')).join('\n'));
+                      setPasted(rowsAsText(filled));
                       setCodeList('');
                     }}
                   >
@@ -550,7 +576,7 @@ export function App({ reuse }: { reuse?: SheetRequest | null } = {}): JSX.Elemen
                   checked={saveImported}
                   onChange={(event) => setSaveImported(event.target.checked)}
                 />{' '}
-                It has imported cleanly into SAP Commerce
+                {direction === 'export' ? 'It has run cleanly in SAP Commerce' : 'It has imported cleanly into SAP Commerce'}
                 {unverified.length > 0 ? (
                   <span className="muted">
                     {' '}

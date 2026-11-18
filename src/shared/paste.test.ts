@@ -10,6 +10,13 @@ describe('lining a paste up with the columns', () => {
     expect(result.notes).toContain('Read as tab-separated, the way Excel pastes.');
   });
 
+  // Two columns, so one tab - and a description with two commas in it. Counting
+  // delimiters read this as comma-separated and split the sentence.
+  it('reads a tab-separated paste as one even when the cells are full of commas', () => {
+    const result = alignPastedRows('17331268\tSteel, 41mm, automatic', ['SKU', 'Description']);
+    expect(result.rows).toEqual([['17331268', 'Steel, 41mm, automatic']]);
+  });
+
   it('drops a pasted heading row rather than loading it as data', () => {
     const text = 'SKU,Meta Description,Meta Keywords\n17331268,A description,keywords';
     const result = alignPastedRows(text, labels);

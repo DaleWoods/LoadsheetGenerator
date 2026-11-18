@@ -1,12 +1,13 @@
 /** The audit log. Administrators only, enforced here rather than on the screen. */
 
-import { Router } from 'express';
+import type { Router } from 'express';
+import { asyncRouter } from '../http.js';
 import { requireAdmin } from '../auth/middleware.js';
 import type { Db } from '../db/index.js';
 import { auditFacets, listAudit } from '../services/auditService.js';
 
 export function auditRoutes(db: Db): Router {
-  const router = Router();
+  const router = asyncRouter();
   router.use(requireAdmin);
 
   router.get('/', async (req, res) => {

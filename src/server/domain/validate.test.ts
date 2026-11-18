@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { buildCatalogue } from './catalogue.js';
 import { composeSpec } from './compose.js';
 import { generateLoadSheet } from './generate.js';
-import { readScript, validate } from './validate.js';
+import { capFindings, readScript, validate } from './validate.js';
 import { normaliseSeed } from '../library/seedTemplates.js';
 import { readSeedFile } from '../library/seedLibrary.js';
 import type { LoadSheetSpec } from '../../shared/spec.js';
@@ -195,5 +195,41 @@ describe('the checks that stop a broken zip', () => {
       at,
     );
     expect(out.findings.find((f) => f.code === 'csv.offsetDefault')).toMatchObject({ severity: 'info' });
+  });
+});
+
+describe('a problem that runs the length of the sheet', () => {
+  // A paste one column out is the same sentence once per row. The screen needs
+  // to know what it is and how far it goes, not to be sent it five thousand times.
+  it('is said a few times and then counted, without losing the refusal', () => {
+    const rows = Array.from({ length: 5000 }, (_, index) => [String(17000000 + index), 'TRUE', '', 'one too many']);
+    const out = generateLoadSheet(flagSpec(rows), context, at);
+
+    const width = out.findings.filter((finding) => finding.code === 'csv.rowWidth');
+    expect(width).toHaveLength(21);
+    expect(width.at(-1)!.message).toMatch(/4,980 more rows/);
+    // Still an error, still refused, and the summary still counts every one.
+    expect(out.packageable).toBe(false);
+    expect(out.summary).toMatch(/5000 problems/);
+  });
+
+  it('leaves a short list exactly as it was', () => {
+    const findings = [
+      { severity: 'error' as const, code: 'csv.rowWidth', message: 'row 2' },
+      { severity: 'warning' as const, code: 'key.missing', message: 'no key' },
+    ];
+    expect(capFindings(findings)).toEqual(findings);
+  });
+});
+
+describe('text that is written onto a line of the script', () => {
+  it('keeps the name on the comment line it belongs to', () => {
+    const spec = composeSpec(
+      { name: 'A name\nREMOVE Product;code[unique=true]', itemType: 'Product', fields: [{ name: 'usePngImageFormat' }] },
+      context,
+    );
+    const out = generateLoadSheet(spec, context, at);
+    expect(out.impex.content.split(/\r?\n/)[0]).toBe('# A name REMOVE Product;code[unique=true]');
+    expect(readScript(out.impex.content)).toHaveLength(1);
   });
 });

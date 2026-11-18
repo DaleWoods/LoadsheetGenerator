@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { asyncRouter } from '../http.js';
 import type { Db } from '../db/index.js';
 import { requireAdmin } from '../auth/middleware.js';
 import { addressOf, record } from '../services/auditService.js';
@@ -13,7 +14,7 @@ import {
 } from '../services/repositoryService.js';
 
 export function libraryRoutes(db: Db): Router {
-  const router = Router();
+  const router = asyncRouter();
 
   router.get('/item-types', async (_req, res) => {
     const { catalogue } = await loadLibrary(db);

@@ -140,9 +140,11 @@ natural-language mode; it is read from the environment and never committed.
 
 Everything behind `/api` needs a session, so set
 `BOOTSTRAP_ADMIN_USERNAME` and `BOOTSTRAP_ADMIN_PASSWORD` to get the first
-account - a database with nobody in it cannot be signed in to. Setting them
-again resets that password, which is the way back in when the only
-administrator is locked out. Add everyone else in the app, under Accounts.
+account - a database with nobody in it cannot be signed in to. Giving that
+account a *new* password there resets it, which is the way back in when the
+only administrator is locked out; the same values arriving again on a restart
+change nothing, so a deploy does not sign the administrator out or undo a
+password they changed in the app. Add everyone else in the app, under Accounts.
 Running the built service over plain http locally also needs
 `SESSION_COOKIE_SECURE=false`.
 
@@ -154,6 +156,20 @@ administrator username and password, which are the only two values you must
 set. Without `DB_DRIVER=postgres` the app falls back to SQLite on the local
 disk, which Render wipes on every deploy - the library re-seeds itself, but
 anything added since is gone.
+
+## When something goes wrong
+
+A request that fails is answered as JSON with a sentence the screen can show,
+and the server carries on: every router is an `asyncRouter()` (`http.ts`), so a
+handler that throws fails its own request rather than ending the process. The
+two calls to Claude share one client (`integrations/client.ts`) with a ceiling
+on how long somebody waits, and a failure there is said as what it was - a
+refused key, a busy service, an answer cut off for length - because each wants
+a different next move.
+
+Every response carries a content security policy and cannot be framed. The
+built assets are named after their contents and cached for good; the page that
+points at them is not cached at all.
 
 ## After the download
 
@@ -184,7 +200,7 @@ which belongs where.
 
 ## Before you say it works
 
-- `npm run build`
+- `npm run build` - typechecks both halves; the tests are left out of `dist/`
 - `npx vitest run`
 - For anything a user touches, actually drive it rather than trusting a
   typecheck. Report what you verified and what you did not.

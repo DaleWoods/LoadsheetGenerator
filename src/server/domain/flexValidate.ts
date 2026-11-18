@@ -12,7 +12,7 @@
  * name generates and is flagged, the same bargain the load sheet side strikes.
  */
 
-import { aliasesOf, fieldRefsOf, type FlexQuery } from '../../shared/flex.js';
+import { aliasesOf, fieldRefsOf, isFlexName, type FlexQuery } from '../../shared/flex.js';
 import type { FlexLibrary } from '../library/flexLibrary.js';
 
 export interface FlexFinding {
@@ -54,6 +54,26 @@ export function validateFlexQuery(query: FlexQuery, library: FlexLibrary): FlexF
   };
 
   const declared = aliasesOf(query);
+
+  /*
+   * Names are written into the query as they stand - `{o:code}`, `Order AS o` -
+   * so a name has to be a name. The promise this tab makes is that nothing the
+   * model returns travels as query text; a "field" of `code} OR {o:pk` would be
+   * exactly that, arriving through a field meant for a word.
+   */
+  const names = [
+    ...declared.flatMap((d) => [d.alias, d.type]),
+    ...fieldRefsOf(query).flatMap((r) => [r.alias, r.field]),
+  ];
+  const notNames = [...new Set(names.filter((name) => !isFlexName(name)))];
+  if (notNames.length > 0) {
+    add({
+      severity: 'error',
+      code: 'flex.badName',
+      message: `${notNames.map((name) => `"${name}"`).join(', ')} ${notNames.length === 1 ? 'is' : 'are'} not a type or field name, so the query would not parse. Ask again, naming the field.`,
+    });
+  }
+
   const byAlias = new Map(declared.map((d) => [d.alias.toLowerCase(), d.type]));
   const typeNames = library.types.map((t) => t.type);
 
@@ -162,6 +182,27 @@ export function validateFlexQuery(query: FlexQuery, library: FlexLibrary): FlexF
     });
   }
 
+  if (query.having && !/^-?\d+(\.\d+)?$/.test(query.having.value.trim())) {
+    add({
+      severity: 'error',
+      code: 'flex.havingValue',
+      message: `HAVING compares a count or a total with a number, and "${query.having.value}" is not one.`,
+    });
+  }
+  // A total needs a column to total. The HAVING names none, so it is the
+  // selected column with the same aggregate - and there has to be one.
+  if (
+    query.having &&
+    query.having.aggregate !== 'count' &&
+    aggregates.length > 0 &&
+    !aggregates.some((column) => column.aggregate === query.having!.aggregate)
+  ) {
+    add({
+      severity: 'error',
+      code: 'flex.havingColumn',
+      message: `HAVING is a condition on a ${query.having.aggregate}, but the query selects none, so there is no column for it to apply to. Select the ${query.having.aggregate} as well.`,
+    });
+  }
   if (query.having && aggregates.length === 0) {
     add({
       severity: 'error',

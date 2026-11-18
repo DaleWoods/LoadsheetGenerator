@@ -114,18 +114,66 @@ export interface Account {
   lastSeenAt: string | null;
 }
 
+/**
+ * Fired when the server says the session is no longer good.
+ *
+ * A session lasts a fortnight and ends early when a password is reset, so it
+ * does run out under somebody mid-work. That used to show as "Sign in to use
+ * the load sheet generator" in red beside whichever button they had pressed,
+ * on a page with no sign-in form. The shell listens for this and shows one.
+ */
+export const SESSION_ENDED = 'loadsheets:session-ended';
+
 async function json<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
-    throw new Error(body.error ?? `Request failed (${response.status})`);
+    const body = (await response.json().catch(() => ({}))) as { error?: string; mustChange?: boolean };
+    if (response.status === 401 || (response.status === 403 && body.mustChange === true)) {
+      window.dispatchEvent(new Event(SESSION_ENDED));
+    }
+    throw new Error(body.error ?? `The server could not answer that (${response.status}). Try again in a moment.`);
   }
   return (await response.json()) as T;
+}
+
+/**
+ * A request somebody is waiting on while the model works.
+ *
+ * Left to the browser, a slow one dies as a bare "failed to fetch" with
+ * nothing to act on, so it is given a ceiling and each way of failing is said
+ * as what happened. The ceiling sits just past the server's own, so the
+ * server's account of a timeout is the one that normally arrives.
+ */
+async function askTheModel<T>(path: string, description: string): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 200_000);
+  try {
+    return await json<T>(
+      await fetch(path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ description }),
+        signal: controller.signal,
+      }),
+    );
+  } catch (error) {
+    if (controller.signal.aborted) {
+      throw new Error('That took more than three minutes and was given up on. Try asking for less in one go.');
+    }
+    if (error instanceof TypeError) {
+      throw new Error(
+        'The request did not reach the server, or the connection dropped before it answered. If the app has just woken up, try once more.',
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The signed-in user, or null. A 403 with mustChange is still a signed-in user. */
 export async function fetchSession(): Promise<SessionUser | null> {
   const response = await fetch('/api/auth/me');
-  if (response.status === 401) return null;
+  if (!response.ok) return null;
   const body = (await response.json()) as { user: SessionUser };
   return body.user;
 }
@@ -216,13 +264,7 @@ export async function fetchModes(): Promise<{ describe: boolean }> {
 }
 
 export async function describeSheet(description: string): Promise<Resolution> {
-  return json<Resolution>(
-    await fetch('/api/sheets/describe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ description }),
-    }),
-  );
+  return askTheModel<Resolution>('/api/sheets/describe', description);
 }
 
 export interface HistoryEntry {
@@ -319,6 +361,15 @@ export async function fetchHistory(mine = false): Promise<HistoryEntry[]> {
   return body.history;
 }
 
+/**
+ * One entry, whole. The list leaves the rows out - it is for choosing - so
+ * using an entry again fetches it here first.
+ */
+export async function fetchHistoryEntry(id: string): Promise<HistoryEntry> {
+  const body = await json<{ entry: HistoryEntry }>(await fetch(`/api/sheets/history/${encodeURIComponent(id)}`));
+  return body.entry;
+}
+
 export interface DownloadRefusal {
   error: string;
   findings: Finding[];
@@ -337,7 +388,9 @@ export async function downloadPackage(request: SheetRequest): Promise<DownloadRe
     body: JSON.stringify(request),
   });
   if (response.status === 422) return (await response.json()) as DownloadRefusal;
-  if (!response.ok) throw new Error(`Could not package the load sheet (${response.status})`);
+  // Anything else that is not the file goes the way every other failure does,
+  // so the server's own sentence is what is shown and a lapsed session is noticed.
+  if (!response.ok) await json(response);
 
   const disposition = response.headers.get('Content-Disposition') ?? '';
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'loadsheet.zip';
@@ -375,33 +428,7 @@ export async function queryModes(): Promise<{ describe: boolean }> {
 }
 
 export async function describeFlexQuery(description: string): Promise<FlexResult> {
-  // Writing a query takes as long as the model takes. Left to the browser, a
-  // slow one dies as a bare "failed to fetch" with nothing to act on, so it is
-  // given an explicit ceiling and a message that says what happened.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 120_000);
-  try {
-    return await json<FlexResult>(
-      await fetch('/api/queries/describe', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ description }),
-        signal: controller.signal,
-      }),
-    );
-  } catch (error) {
-    if (controller.signal.aborted) {
-      throw new Error('That took more than two minutes and was given up on. Try asking for less in one go.');
-    }
-    if (error instanceof TypeError) {
-      throw new Error(
-        'The request did not reach the server, or the connection dropped before it answered. If the app has just woken up, try once more.',
-      );
-    }
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  return askTheModel<FlexResult>('/api/queries/describe', description);
 }
 
 /* ----------------------------------------------------------------- audit - */

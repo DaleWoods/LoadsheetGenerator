@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Response, Router } from 'express';
+import { asyncRouter } from '../http.js';
 import { z } from 'zod';
 import { addressOf, record } from '../services/auditService.js';
 import type { Db } from '../db/index.js';
@@ -27,9 +28,9 @@ function publicUser(user: User) {
 }
 
 export function authRoutes(db: Db): Router {
-  const router = Router();
+  const router = asyncRouter();
 
-  function setCookie(res: Parameters<Router['get']>[1] extends never ? never : any, token: string, expiresAt: Date): void {
+  function setCookie(res: Response, token: string, expiresAt: Date): void {
     res.cookie(SESSION_COOKIE, token, {
       httpOnly: true,
       sameSite: 'lax',

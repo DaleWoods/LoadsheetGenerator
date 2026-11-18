@@ -1,4 +1,5 @@
-import { Router } from 'express';
+import type { Router } from 'express';
+import { asyncRouter } from '../http.js';
 import { z } from 'zod';
 import type { Db } from '../db/index.js';
 import { requireAdmin } from '../auth/middleware.js';
@@ -27,7 +28,7 @@ const update = z.object({
 });
 
 export function userRoutes(db: Db): Router {
-  const router = Router();
+  const router = asyncRouter();
   router.use(requireAdmin);
 
   router.get('/', async (_req, res) => {

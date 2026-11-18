@@ -8,7 +8,10 @@ import {
   createUser,
   listUsers,
   resetThrottle,
+  setPassword,
   signIn as signInDirect,
+  startSession,
+  userForSession,
 } from '../services/userService.js';
 
 interface Harness {
@@ -215,6 +218,44 @@ describe('the first way in', () => {
     // out - it resets that password rather than failing or making a second one.
     expect(await bootstrapAdmin(db, { username: 'dale', password: 'a-different-password' })).toContain('reset');
     expect(await listUsers(db)).toHaveLength(1);
+  });
+
+  // On a deployment the variables are always set, so every restart arrives
+  // here with the same values. That has to change nothing: resetting on every
+  // boot signed the administrator out with each deploy, and quietly undid a
+  // password they had changed in the app.
+  it('leaves the account alone when the same credentials arrive again', async () => {
+    const db = await createDb({ driver: 'sqlite', sqliteFile: ':memory:' });
+    await migrate(db);
+    const env = { username: 'dale', password: 'a-good-long-password' };
+    await bootstrapAdmin(db, env);
+
+    const [dale] = await listUsers(db);
+    const session = await startSession(db, dale!.id);
+    await setPassword(db, dale!.id, 'one-chosen-in-the-app');
+    const kept = await startSession(db, dale!.id);
+
+    expect(await bootstrapAdmin(db, env)).toBeNull();
+    // Still signed in, and still on the password chosen in the app.
+    expect(await userForSession(db, kept.token)).toMatchObject({ username: 'dale' });
+    expect((await signInDirect(db, 'dale', 'one-chosen-in-the-app')).ok).toBe(true);
+    expect(session.token).not.toBe(kept.token);
+
+    // A new value in the environment is still the way back in.
+    expect(await bootstrapAdmin(db, { ...env, password: 'locked-out-so-reset' })).toContain('reset');
+    expect((await signInDirect(db, 'dale', 'locked-out-so-reset')).ok).toBe(true);
+    expect(await userForSession(db, kept.token)).toBeUndefined();
+  });
+
+  // An installation from before the applied credentials were remembered.
+  it('does not sign anybody out the first time it runs with nothing remembered', async () => {
+    const db = await createDb({ driver: 'sqlite', sqliteFile: ':memory:' });
+    await migrate(db);
+    const dale = await createUser(db, { username: 'dale', password: 'a-good-long-password', role: 'admin' });
+    const session = await startSession(db, dale.id);
+
+    expect(await bootstrapAdmin(db, { username: 'dale', password: 'a-good-long-password' })).toBeNull();
+    expect(await userForSession(db, session.token)).toMatchObject({ username: 'dale' });
   });
 
   it('does nothing at all when it is not configured', async () => {
