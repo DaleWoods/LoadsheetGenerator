@@ -6,7 +6,12 @@ in `docs/load-sheet-template-library.md`.
 
 Work is committed to `main` and pushed there; Render deploys from it. No feature
 branches or pull requests unless Dale asks for one. The branch the build began
-on, `claude/wosg-load-sheet-generator-g6ffuh`, stays until he says otherwise.
+on, `claude/wosg-load-sheet-generator-g6ffuh`, stays: Render's Blueprint is
+linked to it and reads `render.yaml` from there. **When you change
+`render.yaml`, fast-forward that branch to `main` in the same sitting**
+(`git push origin main:claude/wosg-load-sheet-generator-g6ffuh`; Dale agreed to
+this). Otherwise a Blueprint sync reads a stale file and can move the service
+back onto the old branch. Never commit to it directly.
 
 ## Keep the two documents current, in the same commit
 

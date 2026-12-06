@@ -153,9 +153,11 @@ Running the built service over plain http locally also needs
 `render.yaml` is a Render blueprint: New -> Blueprint -> this repository, linked
 to `main`. It creates the Postgres database and the web service and prompts for
 the administrator username and password, which are the only two values you must
-set. The service deploys from `main`, named in the blueprint; the Blueprint has
-to be linked to `main` as well, because it reads `render.yaml` from its own
-branch. Without `DB_DRIVER=postgres` the app falls back to SQLite on the local
+set. The service deploys from `main`, named in the blueprint. A Blueprint reads
+`render.yaml` from the branch it is linked to, and the existing one is linked to
+`claude/wosg-load-sheet-generator-g6ffuh`, the branch the app was built on - so
+that branch is fast-forwarded to `main` whenever `render.yaml` changes. A new
+Blueprint should be linked to `main`. Without `DB_DRIVER=postgres` the app falls back to SQLite on the local
 disk, which Render wipes on every deploy - the library re-seeds itself, but
 anything added since is gone.
 

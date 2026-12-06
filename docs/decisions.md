@@ -812,5 +812,15 @@ which is a dashboard setting nobody reading the repository can see, and Render's
 documentation does not say whether a branch changed on the service by hand
 survives the next Blueprint sync. So `render.yaml` names `main`. That only takes
 hold once the Blueprint itself reads from `main`, because a Blueprint reads
-`render.yaml` from its own branch. Until then this line is in a file Render is
-not reading.
+`render.yaml` from its own branch.
+
+That second half could not be done. Render documents no way to change a
+Blueprint's branch, its forum reports the branch sticking, and a second
+Blueprint on `main` would create a second service and database beside the
+first. And it mattered straight away: with the service pointed at `main` in the
+dashboard, the deploy after resuming it still built the old branch. So the old
+branch is fast-forwarded to `main` whenever `render.yaml` changes, and the
+Blueprint reads the same file `main` has. It is a step somebody has to
+remember, which is why it is in `CLAUDE.md`. The alternative, never syncing the
+Blueprint, would have left every later change to `render.yaml` to be made by
+hand in the dashboard.
