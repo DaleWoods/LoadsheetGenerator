@@ -13,6 +13,12 @@ linked to it and reads `render.yaml` from there. **When you change
 this). Otherwise a Blueprint sync reads a stale file and can move the service
 back onto the old branch. Never commit to it directly.
 
+To see what is live, compare the asset names in the live page with a local
+`npm run build` of the commit; they are named after their contents. Do not go
+by Render's deployment records on GitHub: they name the Blueprint's branch and
+its latest commit, not what was built, and that once sent this a long way down
+the wrong road.
+
 ## Keep the two documents current, in the same commit
 
 `README.md` and this file are the only description of the app anyone reads.
