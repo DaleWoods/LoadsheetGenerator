@@ -66,6 +66,11 @@ reading a CSV the app did not generate, which §8 puts out of scope for v1.
 
 ## The export query mechanics are not from a WOSG script
 
+*The first paragraph is history: once the real export scripts arrived, the
+mechanics were copied from them and `export.mechanicsUnverified` was removed -
+see "The export is copied from exports that have run". The second paragraph
+still holds.*
+
 The supplied extraction captured every export script's header line but not its
 `setTargetFile` / `exportItems` lines, so those are written from the ImpEx
 documentation. Generated exports say so in their own comments and carry an
