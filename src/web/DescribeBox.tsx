@@ -87,9 +87,6 @@ export function DescribeBox({ onResolved, enabled }: Props): JSX.Element {
         <button type="button" onClick={() => void run()} disabled={working || description.trim().length < 3}>
           {working ? 'Working it out…' : 'Work it out'}
         </button>
-        {resolution === null && !working ? (
-          <span className="muted">Nothing is generated until you have seen it — and you can change any of it.</span>
-        ) : null}
       </div>
 
       {error ? <p className="error">{error}</p> : null}

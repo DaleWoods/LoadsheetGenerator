@@ -7,7 +7,7 @@
  * the change form and nothing else.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { App } from './App.js';
 import { AccountsPanel } from './AccountsPanel.js';
 import { AuditPanel } from './AuditPanel.js';
@@ -41,6 +41,37 @@ export function Shell(): JSX.Element {
   };
   const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
   const [queriesEnabled, setQueriesEnabled] = useState(false);
+  const nav = useRef<HTMLElement>(null);
+
+  // On a phone the tabs are wider than the screen and scroll sideways, and a
+  // tab cut off at the edge read as a broken bar rather than as "there is more
+  // this way". The edge with more beyond it fades. Written straight onto the
+  // element rather than kept in state, so scrolling does not re-render the app.
+  useEffect(() => {
+    const element = nav.current;
+    if (!element) return;
+    const update = (): void => {
+      const beyond = element.scrollWidth - element.clientWidth - element.scrollLeft;
+      element.toggleAttribute('data-more-left', element.scrollLeft > 1);
+      element.toggleAttribute('data-more-right', beyond > 1);
+    };
+    update();
+    element.addEventListener('scroll', update, { passive: true });
+    // The tabs change width when the web font arrives, not only on resize.
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    for (const tab of Array.from(element.children)) observer.observe(tab);
+    return () => {
+      element.removeEventListener('scroll', update);
+      observer.disconnect();
+    };
+  }, [user, known]);
+
+  // A tab chosen from off the edge, or switched to by opening a sheet from the
+  // history, is brought fully into the bar.
+  useEffect(() => {
+    nav.current?.querySelector<HTMLElement>('.current')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [view]);
 
   useEffect(() => {
     if (!user || user.mustChange) return;
@@ -81,7 +112,7 @@ export function Shell(): JSX.Element {
           </span>
           <span className="brand-name">Load Sheets</span>
         </span>
-        <nav>
+        <nav ref={nav}>
           <button
             type="button"
             className={view === 'generator' ? 'tab current' : 'tab'}

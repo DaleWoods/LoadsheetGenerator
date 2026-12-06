@@ -107,10 +107,16 @@ pre {
 .columns-even {
   grid-template-columns: minmax(360px, 1fr) minmax(440px, 1fr);
 }
+/*
+ * minmax(0, 1fr) rather than 1fr: a bare 1fr will not go narrower than the
+ * widest unbreakable thing inside it, and one attribute name in the field list
+ * - clickAndCollectAvailableOnSite - laid the whole build page out wider than a
+ * phone, so it panned sideways.
+ */
 @media (max-width: 1040px) {
   .columns,
   .columns-even {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -183,6 +189,19 @@ pre {
 }
 .topbar nav::-webkit-scrollbar {
   display: none;
+}
+/* Set by Shell when there are tabs beyond that edge. */
+.topbar nav[data-more-right] {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent);
+}
+.topbar nav[data-more-left] {
+  -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to left, #000 calc(100% - 36px), transparent);
+}
+.topbar nav[data-more-left][data-more-right] {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 36px, #000 calc(100% - 36px), transparent);
 }
 button.tab {
   background: none;
@@ -467,7 +486,9 @@ button.chip.on {
 .field > label {
   display: flex;
   align-items: center;
-  gap: 9px;
+  /* On a phone the name, the attribute and its badges do not fit one line. */
+  flex-wrap: wrap;
+  gap: 4px 9px;
   cursor: pointer;
 }
 .field-label {
@@ -477,6 +498,7 @@ button.chip.on {
 .variant-signature {
   font-size: 11.5px;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .field-spacer {
   margin-left: auto;
@@ -828,7 +850,7 @@ table.sheet td:last-child {
 }
 @media (max-width: 1040px) {
   .repo-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .repo-browser,
   .repo-detail {
@@ -1148,6 +1170,11 @@ table.columns-table code {
 .account.disabled {
   opacity: 0.55;
 }
+/* Three actions side by side are wider than a small phone. */
+.account .chosen-buttons {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .account code {
   font-size: 11.5px;
   color: var(--muted);
@@ -1249,17 +1276,46 @@ ul.facts code {
   font-size: 12.5px;
 }
 
-/* A phone: the bar tightens so more of the tabs are in reach before scrolling. */
+/*
+ * A phone: the tabs get a row of their own, the full width of the screen. On
+ * one row they shared it with the name and "sign out", which left room for two
+ * and a half tabs - "Repository" arrived as "Re" - and the bar looked broken.
+ */
 @media (max-width: 640px) {
   .topbar {
+    flex-wrap: wrap;
     padding: 0 12px;
-    gap: 10px;
+    gap: 0 10px;
+  }
+  .brand {
+    padding: 8px 0;
   }
   .brand-name {
     display: none;
   }
+  .who {
+    margin-left: auto;
+  }
+  .topbar nav {
+    order: 1;
+    flex: 0 0 calc(100% + 24px);
+    margin: 0 -12px;
+    padding: 0 2px;
+    border-top: 1px solid var(--line);
+  }
   button.tab {
-    padding: 14px 10px;
+    padding: 12px 10px;
+  }
+  /*
+   * A field row wraps here, and a spacer left at the end of the first line
+   * dropped the badge to the left of the second. The badge pushes itself right
+   * instead, on whichever line it lands.
+   */
+  .field-spacer {
+    display: none;
+  }
+  .field-spacer + * {
+    margin-left: auto;
   }
   .page {
     padding: 16px 12px 40px;
@@ -1278,7 +1334,7 @@ ul.facts code {
 }
 @media (max-width: 1040px) {
   .query-columns {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 

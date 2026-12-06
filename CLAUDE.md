@@ -122,6 +122,14 @@ checking, and hides none of the result.
   leaves it that way rather than flickering. Write
   `button.thing:hover:not(:disabled)`. This has now cost two bugs.
 
+- **A grid that collapses to one column is `minmax(0, 1fr)`, never `1fr`.** A
+  bare `1fr` will not go narrower than the longest unbreakable word inside it,
+  and attribute names are long unbroken words: one of them in the field list
+  laid the whole build page out 591px wide on a 412px phone, so it panned
+  sideways. A row of a name, a `code` and badges needs `flex-wrap` for the same
+  reason. Check every tab at 360px and 412px for
+  `document.documentElement.scrollWidth > innerWidth`, not only the one changed.
+
 - **Anything the compiled server reads at runtime is copied into `dist/` by
   `scripts/copy-assets.mjs`.** Reading a path outside `dist/` works locally,
   where the repository is right there, and is a file-not-found on a deployment.

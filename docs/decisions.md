@@ -824,3 +824,25 @@ Blueprint reads the same file `main` has. It is a step somebody has to
 remember, which is why it is in `CLAUDE.md`. The alternative, never syncing the
 Blueprint, would have left every later change to `render.yaml` to be made by
 hand in the dashboard.
+
+## On a phone the tabs get a row of their own
+
+The top bar put the logo, the tabs and the name with "sign out" on one line,
+and on a phone that left room for two and a half tabs: "Repository" arrived as
+"Re" and the bar looked broken rather than scrollable. Under 640px the tabs now
+have the full width on a second row, and the edge with more tabs beyond it
+fades, so a cut-off tab reads as "swipe for more". A tab chosen from past the
+edge, or switched to by opening a sheet from the history, is brought fully into
+view. The bar is taller for it - about 95px against 50 - which was judged a
+fair price for navigation that can be read.
+
+Checking it turned up a worse fault on the same screen. The build page laid out
+591px wide on a 412px phone, because the one-column grid was `1fr`, which will
+not go narrower than the longest unbreakable thing inside it, and
+`clickAndCollectAvailableOnSite` is one word. Every collapsing grid is now
+`minmax(0, 1fr)`, a field row wraps its attribute and badges onto a second line,
+and the account row's actions wrap. Every tab was then measured at 360px and
+412px with nothing wider than the screen.
+
+The describe box also said "Nothing is generated until you have seen it" twice,
+once in the card's lead and again beside the button. The lead keeps it.
