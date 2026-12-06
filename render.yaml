@@ -25,9 +25,9 @@ services:
     runtime: node
     # Named rather than left to default: without it Render deploys from
     # whichever branch the Blueprint itself is linked to, which is set in the
-    # dashboard and invisible from here. The Blueprint reads this file from
-    # that branch too - for the existing one, claude/wosg-load-sheet-generator-g6ffuh,
-    # which is kept level with main for exactly that reason.
+    # dashboard and invisible from here. The existing Blueprint was linked to
+    # the branch the app was built on, since deleted - see CLAUDE.md before
+    # relying on a sync to apply a change to this file.
     branch: main
     # starter = 512MB, which is ample: no browser, no image processing, and the
     # whole library is about 120KB of JSON.

@@ -5,19 +5,22 @@ WOSG Load Sheet Generator. Node + TypeScript, one deployment. Built to
 in `docs/load-sheet-template-library.md`.
 
 Work is committed to `main` and pushed there; Render deploys from it. No feature
-branches or pull requests unless Dale asks for one. The branch the build began
-on, `claude/wosg-load-sheet-generator-g6ffuh`, stays: Render's Blueprint is
-linked to it and reads `render.yaml` from there. **When you change
-`render.yaml`, fast-forward that branch to `main` in the same sitting**
-(`git push origin main:claude/wosg-load-sheet-generator-g6ffuh`; Dale agreed to
-this). Otherwise a Blueprint sync reads a stale file and can move the service
-back onto the old branch. Never commit to it directly.
+branches or pull requests unless Dale asks for one.
+
+The branch the app was built on, `claude/wosg-load-sheet-generator-g6ffuh`, has
+been deleted. Render's Blueprint is still linked to it and read `render.yaml`
+from there; what a Blueprint does with a branch that no longer exists is not
+documented. The service builds `main` regardless. **If you change
+`render.yaml`, say so to Dale**: should a Blueprint sync fail or not pick the
+change up, the same change has to be made by hand in the service's settings,
+or the branch recreated from its last commit, which is in `main`'s history
+(`git push origin 47b40f5:refs/heads/claude/wosg-load-sheet-generator-g6ffuh`).
 
 To see what is live, compare the asset names in the live page with a local
 `npm run build` of the commit; they are named after their contents. Do not go
-by Render's deployment records on GitHub: they name the Blueprint's branch and
-its latest commit, not what was built, and that once sent this a long way down
-the wrong road.
+by Render's deployment records on GitHub: they have named the Blueprint's
+branch and its latest commit, not what was built, and that once sent this a
+long way down the wrong road.
 
 ## Keep the two documents current, in the same commit
 

@@ -697,6 +697,13 @@ somebody has to remember, which is why it is in `CLAUDE.md`. The alternative,
 never syncing the Blueprint, would have left every later change to
 `render.yaml` to be made by hand in the dashboard.
 
+Dale later deleted the old branch, wanting one branch rather than two to keep
+in step. The service builds `main` either way, so nothing that deploys depends
+on it. What the Blueprint does with a branch that is gone is not documented, so
+the fallback is written in `CLAUDE.md`: a change to `render.yaml` is mentioned
+to him and made by hand in the dashboard if the sync does not apply it, and the
+branch can be recreated from its last commit, which is in `main`'s history.
+
 The service itself builds `main`, and that was settled by what it served rather
 than by what it reported. Render records each deploy on GitHub against the
 Blueprint's branch and that branch's latest commit, whatever it actually built:
