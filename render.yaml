@@ -23,6 +23,11 @@ services:
   - type: web
     name: loadsheet-generator
     runtime: node
+    # Named rather than left to default: without it Render deploys from
+    # whichever branch the Blueprint itself is linked to, which is set in the
+    # dashboard and invisible from here. The Blueprint must also be linked to
+    # main, or it reads an older copy of this file and never sees this line.
+    branch: main
     # starter = 512MB, which is ample: no browser, no image processing, and the
     # whole library is about 120KB of JSON.
     plan: starter

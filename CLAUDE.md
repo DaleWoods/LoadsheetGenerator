@@ -4,6 +4,10 @@ WOSG Load Sheet Generator. Node + TypeScript, one deployment. Built to
 `docs/loadsheet-generator-spec.md`, seeded from the load sheet export described
 in `docs/load-sheet-template-library.md`.
 
+Work is committed to `main` and pushed there; Render deploys from it. No feature
+branches or pull requests unless Dale asks for one. The branch the build began
+on, `claude/wosg-load-sheet-generator-g6ffuh`, stays until he says otherwise.
+
 ## Keep the two documents current, in the same commit
 
 `README.md` and this file are the only description of the app anyone reads.

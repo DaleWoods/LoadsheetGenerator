@@ -803,3 +803,14 @@ instead of an error beside a button; signing in no longer accepts a 25MB body.
 - **Ordering a query by its count.** "Stores by number of orders, most first"
   cannot be expressed: `orderBy` names a column. It is an addition to what the
   model returns, not a fix.
+
+## The deploy branch is written down, not left to the dashboard
+
+Work moved from the branch the app was built on to `main`. With no `branch:` on
+the service, Render deploys from whatever branch the Blueprint is linked to,
+which is a dashboard setting nobody reading the repository can see, and Render's
+documentation does not say whether a branch changed on the service by hand
+survives the next Blueprint sync. So `render.yaml` names `main`. That only takes
+hold once the Blueprint itself reads from `main`, because a Blueprint reads
+`render.yaml` from its own branch. Until then this line is in a file Render is
+not reading.

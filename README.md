@@ -150,10 +150,12 @@ Running the built service over plain http locally also needs
 
 ## Deploying
 
-`render.yaml` is a Render blueprint: New -> Blueprint -> this repository.
-It creates the Postgres database and the web service and prompts for the
-administrator username and password, which are the only two values you must
-set. Without `DB_DRIVER=postgres` the app falls back to SQLite on the local
+`render.yaml` is a Render blueprint: New -> Blueprint -> this repository, linked
+to `main`. It creates the Postgres database and the web service and prompts for
+the administrator username and password, which are the only two values you must
+set. The service deploys from `main`, named in the blueprint; the Blueprint has
+to be linked to `main` as well, because it reads `render.yaml` from its own
+branch. Without `DB_DRIVER=postgres` the app falls back to SQLite on the local
 disk, which Render wipes on every deploy - the library re-seeds itself, but
 anything added since is gone.
 
