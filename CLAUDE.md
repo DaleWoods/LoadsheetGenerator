@@ -18,9 +18,11 @@ or the branch recreated from its last commit, which is in `main`'s history
 
 To see what is live, compare the asset names in the live page with a local
 `npm run build` of the commit; they are named after their contents. Do not go
-by Render's deployment records on GitHub: they have named the Blueprint's
-branch and its latest commit, not what was built, and that once sent this a
-long way down the wrong road.
+by Render's deployment records on GitHub. While the old branch existed they
+named it and its latest commit, not what was built, which once sent this a long
+way down the wrong road; since it was deleted they do not arrive at all, though
+auto-deploy from `main` still works. Render's own record is the service's
+Events page, which Dale can see and you cannot.
 
 ## Keep the two documents current, in the same commit
 
