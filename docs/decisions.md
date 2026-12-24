@@ -780,3 +780,54 @@ is what gives way when the bar is tight, never a tab or a link - measured from
 a phone the dialog sits at the top of the screen rather than the middle, so its
 buttons are not under the keyboard. That last one is reasoned from the layout,
 not measured: a test browser has no on-screen keyboard to raise.
+
+## A matched script lends its layout, not its columns
+
+Found by rebuilding every one of the 107 real scripts through the generator and
+comparing. A sheet for one Product field on its own came out with columns
+nobody had chosen: for `clickAndCollectRestricted`, the header closed
+`;$unit;$catalogVersion;$approved`, with
+`$approved=approvalstatus(code)[default='unapproved']` declared above it and
+not a word among the findings. A blank cell under a column with a default
+writes the default. Imported as it stood, that sheet would have set every
+product in it to unapproved.
+
+The cause was a rule that looked like the house style and was not. The
+generator copies the closing run of macro columns from the closest script, on
+the reasoning that `$catalogVersion` closes every Product sheet. One field
+alone is often closest to a master product load sheet, which contains nearly
+every field and closes with `$unit` and `$approved` because its products are
+new. That is exactly the borrowing `CLAUDE.md` warns against - copying
+something across from a different context because it is the only example to
+hand - and it had been written into the generator itself.
+
+Thirteen of the sixty Product fields the picker offers did this on their own:
+twelve from a master sheet, and one from WOSG's own sheet for that very field.
+
+**The rule now.** What identifies the record always comes along: anything
+marked unique, and any catalog version whether or not the script that declared
+it marked it. Everything else in the closing run writes to the record, and is
+copied only when the request is the same job as the matched script - the same
+fields, no more and no fewer. So asking for "exclude from free text search" and
+nothing else still gives WOSG's own sheet for it, category column and all, and
+ticking every field of a master sheet still gives a master sheet. One field
+more or fewer and the extra columns stay behind.
+
+Measured afterwards: the round trip reproduces the same 56 scripts as before,
+the four click-and-collect restriction imports no longer differ in their
+columns, byte-identical header lines went from 82 to 88 of 130 blocks, and of
+the sixty single-field sheets only the one that is WOSG's own still carries a
+column beyond the key and the catalog version.
+
+**What this leaves open.** `$supercategories`, `$unit` and `$approved` cannot
+be chosen at all: the picker lists fields, and these are macro columns. So a
+master product load sheet can be reproduced only by ticking every field of one,
+and a sheet that adds products to a category cannot be built. Whether those are
+wanted is a question for Dale, not something to decide from here.
+
+Not established: what HAC does with such a sheet was reasoned from how ImpEx
+treats a default, not run. No generated sheet has been imported yet.
+
+`/healthz` now says which commit is running. This change touches only the
+server, so the page's files keep their names and there was nothing else to see
+from outside that it had gone live.

@@ -15,6 +15,70 @@ function generate(spec: LoadSheetSpec) {
   return generateLoadSheet(spec, context, at);
 }
 
+describe('the columns nobody chose', () => {
+  const sheet = (fields: string[]) =>
+    generate(composeSpec({ name: 'Check', itemType: 'Product', fields: fields.map((name) => ({ name })) }, context));
+  const header = (content: string): string => content.split('\r\n').find((line) => line.startsWith('INSERT_UPDATE '))!;
+  // A macro that writes a value into a row whose cell is blank, and is not part of the key.
+  const writesByDefault = (content: string): string[] =>
+    content.split('\r\n').filter((line) => /^\$\w+=.*default\s*=/.test(line) && !/unique\s*=\s*true/i.test(line));
+
+  it('does not bring the master sheet home with one field', () => {
+    // On its own this field has nothing closer than a master product load
+    // sheet, which closes with $unit and $approved. A blank cell beneath
+    // approvalstatus(code)[default='unapproved'] unapproves the product.
+    const { content } = sheet(['clickAndCollectRestricted']).impex;
+    expect(header(content)).toBe('INSERT_UPDATE Product;code[unique=true];clickAndCollectRestricted;$catalogVersion');
+    expect(content).not.toContain('$approved');
+    expect(content).not.toContain('$unit');
+  });
+
+  it('adds nothing that writes to any one field, whichever script it resembles', () => {
+    const fields = catalogue.forItemType('Product').filter((entry) => entry.kind === 'attribute' && !entry.keyColumn);
+    expect(fields.length).toBeGreaterThan(40);
+    for (const field of fields) {
+      const { content } = sheet([field.attribute]).impex;
+      expect(writesByDefault(content), field.attribute).toEqual([]);
+    }
+  });
+
+  it('still writes a script again in full when the job is the same one', () => {
+    // WOSG's own sheet for this one field carries the category column beside
+    // it. Asking for exactly that field is asking for that sheet.
+    expect(header(sheet(['excludeFromFreeTextSearch']).impex.content)).toBe(
+      'INSERT_UPDATE Product;code[unique=true];excludeFromFreeTextSearch;$supercategories;$catalogVersion',
+    );
+
+    // And every field of a master product load sheet is that master sheet,
+    // approval status and all - there the products are new.
+    const master = templates.find((t) => t.name === 'Products / Master Product Loadsheet / Rolex Master Product Loadsheet')!;
+    const itsFields = [
+      ...new Set(
+        master.blocks[0]!.columns
+          .filter((c) => c.kind === 'attribute' && !c.modifiers.some((m) => m.name.toLowerCase() === 'unique'))
+          .map((c) => c.name),
+      ),
+    ];
+    const whole = sheet(itsFields).impex.content;
+    expect(header(whole).endsWith(';$unit;$catalogVersion;$approved')).toBe(true);
+    expect(whole).toContain("$approved=approvalstatus(code)[default='unapproved']");
+  });
+
+  it('keeps a catalog version however the script it came from declared it', () => {
+    // WOSG's store sheets close a Media line with $contentCV and mark nothing
+    // unique. It still says which copy of the record is meant, so it stays.
+    const out = generate(composeSpec({ name: 'Check', itemType: 'Media', fields: [{ name: 'URL' }] }, context));
+    expect(out.impex.content).toContain('INSERT_UPDATE Media;mediaFormat(qualifier);code[unique=true];URL;$contentCV\r\n');
+  });
+
+  it('leaves the rest behind as soon as the job is a different one', () => {
+    // One field more than WOSG's own sheet is no longer that sheet.
+    expect(header(sheet(['excludeFromFreeTextSearch', 'manufacturerName']).impex.content)).toBe(
+      'INSERT_UPDATE Product;code[unique=true];excludeFromFreeTextSearch;manufacturerName;$catalogVersion',
+    );
+  });
+});
+
 describe('generating an import load sheet', () => {
   const flagSheet = () =>
     composeSpec(

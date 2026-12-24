@@ -16,9 +16,11 @@ change up, the same change has to be made by hand in the service's settings,
 or the branch recreated from its last commit, which is in `main`'s history
 (`git push origin 47b40f5:refs/heads/claude/wosg-load-sheet-generator-g6ffuh`).
 
-To see what is live, compare the asset names in the live page with a local
-`npm run build` of the commit; they are named after their contents. Do not go
-by Render's deployment records on GitHub. While the old branch existed they
+To see what is live, ask `/healthz`: it reports the commit the running service
+was built from, where Render supplies it. Failing that, compare the asset names
+in the live page with a local `npm run build` of the commit; they are named
+after their contents, though a change to the server alone leaves them as they
+were. Do not go by Render's deployment records on GitHub. While the old branch existed they
 named it and its latest commit, not what was built, which once sent this a long
 way down the wrong road; since it was deleted they do not arrive at all, though
 auto-deploy from `main` still works. Render's own record is the service's
@@ -176,6 +178,18 @@ checking, and hides none of the result.
   attribute names, it should be coming from `buildCatalogue()` instead. The one
   hand-written constant is `HOUSE_CSV_CONVENTION`, which stands in when nothing
   matches, and it is what 56 of the 59 external-CSV scripts do.
+
+- **A matched script lends its layout, never its columns.** The closest script
+  is where the CSV layout, the offset and the key come from. Its closing macro
+  columns - `$unit`, `$approved`, `$supercategories` - write to the record, and
+  are copied only when the request is the same job as that script: the same
+  fields, no more and no fewer. What identifies the record (`$catalogVersion`,
+  any catalog version, anything marked unique) always comes along. Copying the
+  rest on a partial match put `approvalstatus(code)[default='unapproved']` on
+  the end of a sheet that set one unrelated field, because one field alone is
+  closest to a master product load sheet. `generate.test.ts` sweeps every
+  Product field for it. If you add anything the user did not choose, it must be
+  something whose blank cell writes nothing.
 
 - **Nothing writes ImpEx text except the generator.** Both input modes produce a
   specification object; `domain/generate.ts` turns one into files. In

@@ -54,7 +54,10 @@ have still generates, but it is marked unverified on screen, commented in the
 script, and the download waits on an explicit confirmation.
 
 Templates are reference knowledge, not output. Every sheet is composed on the
-fly; the app never hands back a stored file.
+fly; the app never hands back a stored file. A sheet carries the fields that
+were chosen and what identifies the record, and nothing else - the closest of
+WOSG's scripts lends its CSV layout and offset, not its other columns, unless
+the request is that script's own job.
 
 An export carries a FlexibleSearch query, which finds the rows the column list
 then writes out. Both, and the two lines that wrap them, are copied from the

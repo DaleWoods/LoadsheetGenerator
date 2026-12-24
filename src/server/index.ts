@@ -54,7 +54,11 @@ export async function createApp(injected?: Db, resolver?: Resolver): Promise<exp
   app.set('trust proxy', 1);
   app.use(securityHeaders(env.cookieSecure));
 
-  app.get('/healthz', (_req, res) => res.json({ ok: true }));
+  // Says which commit is running, where the host tells the service that. A
+  // change that touches only the server leaves the page's files as they were,
+  // so there was otherwise nothing to see from outside that it had gone live.
+  const commit = process.env.RENDER_GIT_COMMIT?.slice(0, 7);
+  app.get('/healthz', (_req, res) => res.json({ ok: true, ...(commit ? { commit } : {}) }));
 
   /*
    * The built page, before anything that reads the session: a stylesheet does

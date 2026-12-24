@@ -10,7 +10,7 @@
  */
 
 import type { Direction, ImpexOperation, LibraryTemplate } from '../../shared/library.js';
-import type { ImpexColumn } from '../../shared/impex.js';
+import { isUnique, type ImpexColumn } from '../../shared/impex.js';
 import type { ExportSelection, LoadSheetSpec, SpecBlock, SpecColumn } from '../../shared/spec.js';
 import type { Catalogue } from './catalogue.js';
 import { houseStyle } from './houseStyle.js';
@@ -84,9 +84,43 @@ function keyColumns(match: TemplateMatch | undefined, style: ReturnType<typeof h
   return style.key.map(fromLibraryColumn);
 }
 
-/** The macro columns a script closes with: `$catalogVersion`, and sometimes `$unit` and `$approved`. */
-function trailingMacroColumns(match: TemplateMatch | undefined, style: ReturnType<typeof houseStyle>): SpecColumn[] {
-  const columns = match
+/**
+ * Whether a macro column is part of what identifies a record, rather than
+ * something written to it: one marked unique, or a catalog version, which says
+ * which copy of the record is meant whether or not the script that declared it
+ * troubled to mark it - WOSG's store sheets close a Media line with `$contentCV`
+ * and no `unique` anywhere.
+ */
+function identifies(column: ImpexColumn, definition: string | undefined): boolean {
+  if (isUnique(column)) return true;
+  if (definition === undefined) return false;
+  return /\bunique\s*=\s*true\b/i.test(definition) || /^\s*catalogversion\s*\(/i.test(definition);
+}
+
+/**
+ * The macro columns a script closes with.
+ *
+ * What identifies the record always comes along: `$catalogVersion`, without
+ * which a Product is not one product. Anything else in the matched script's
+ * closing run - `$unit`, `$approved`, `$supercategories` - is a column that
+ * writes, and it is copied only when the request is the same job as that
+ * script: the same fields, no more and no fewer.
+ *
+ * It used to be copied on any match, and it followed the wrong sheet home. One
+ * field on its own often has nothing closer than a master product load sheet,
+ * so a sheet setting only "click and collect restricted" arrived with
+ * `approvalstatus(code)[default='unapproved']` on the end and a blank cell
+ * beneath it in every row - which is an instruction to unapprove them. That is
+ * the master sheet's own business, where the products are new; on anything
+ * else it is a column nobody chose doing something nobody asked for.
+ */
+function trailingMacroColumns(
+  match: TemplateMatch | undefined,
+  style: ReturnType<typeof houseStyle>,
+  sameJob: boolean,
+  definitionOf: (name: string) => string | undefined,
+): SpecColumn[] {
+  const closing = match
     ? (() => {
         const trailing: ImpexColumn[] = [];
         for (let i = match.block.columns.length - 1; i >= 0; i--) {
@@ -97,7 +131,9 @@ function trailingMacroColumns(match: TemplateMatch | undefined, style: ReturnTyp
         return trailing;
       })()
     : style.trailingMacros;
-  return columns.map((column) => ({ kind: 'macro' as const, name: column.name, modifiers: [] }));
+  return closing
+    .filter((column) => (match !== undefined && sameJob) || identifies(column, definitionOf(column.name)))
+    .map((column) => ({ kind: 'macro' as const, name: column.name, modifiers: [] }));
 }
 
 function sameColumn(a: SpecColumn, b: SpecColumn): boolean {
@@ -125,7 +161,22 @@ export function composeSpec(request: ComposeRequest, context: ComposeContext): L
   const key = keyColumns(match, style);
   const chosen = request.fields.map((field) => toSpecColumn(field, request.itemType, context.catalogue));
   const middle = chosen.filter((column) => !key.some((k) => sameColumn(k, column)));
-  const trailing = trailingMacroColumns(match, style).filter(
+
+  // The same job as the matched script: its fields, no more and no fewer. Only
+  // then is the script being written again rather than borrowed from.
+  const asked = new Set(middle.filter((column) => column.kind === 'attribute').map((column) => column.name.toLowerCase()));
+  const theirs = new Set(
+    (match?.block.columns ?? [])
+      .filter((column) => column.kind === 'attribute' && !key.some((k) => sameColumn(k, fromLibraryColumn(column))))
+      .map((column) => column.name.toLowerCase()),
+  );
+  const sameJob = match !== undefined && asked.size === theirs.size && [...asked].every((name) => theirs.has(name));
+  const definitionOf = (name: string): string | undefined => {
+    const bare = name.replace(/^\$/, '');
+    return match?.template.macros[bare] ?? context.catalogue.macros.find((macro) => macro.name === bare)?.definition;
+  };
+
+  const trailing = trailingMacroColumns(match, style, sameJob, definitionOf).filter(
     (macro) => ![...key, ...middle].some((column) => sameColumn(macro, column)),
   );
   /*
