@@ -721,7 +721,8 @@ have the full width on a second row, and the edge with more tabs beyond it
 fades, so a cut-off tab reads as "swipe for more". A tab chosen from past the
 edge, or switched to by opening a sheet from the history, is brought fully into
 view. The bar is taller for it - about 95px against 50 - which was judged a
-fair price for navigation that can be read.
+fair price for navigation that can be read. *(Later widened beyond phones: see
+"Changing your own password".)*
 
 Checking it turned up a worse fault on the same screen. The build page laid out
 591px wide on a 412px phone, because the one-column grid was `1fr`, which will
@@ -733,3 +734,49 @@ and the account row's actions wrap. Every tab was then measured at 360px and
 
 The describe box also said "Nothing is generated until you have seen it" twice,
 once in the card's lead and again beside the button. The lead keeps it.
+
+## Changing your own password
+
+Asked for by Dale. Until now a password could be replaced only at the first
+sign-in with one an administrator had handed out; after that the only way was
+to ask an administrator to reset it and go through the first sign-in again.
+
+**A link beside "sign out", and a dialog rather than a page.** It is done once
+in a while, from wherever somebody happens to be, and the sheet they were
+building should still be underneath when it closes - the same reason the build
+page stays mounted. The browser's own dialog element, because it keeps the
+focus inside, closes on Escape and gives the focus back without any of that
+being written here.
+
+**It asks for the current password again, and a wrong one is counted.** A
+session is not proof enough on its own: a laptop left unlocked would otherwise
+be the means of locking its owner out. The route existed already, for the first
+sign-in, and took any number of guesses - so a session somebody had got hold of
+was an unlimited number of tries at the password itself. Wrong guesses now
+count with the sign-in failures and are stopped by the same limit, and each is
+written to the audit log as its own kind of event, for the reason refused
+sign-ins are.
+
+**A wrong current password is a 400, not a 401.** To the page a 401 means the
+session has gone; see `CLAUDE.md`.
+
+**The same password again is refused.** Accepting it meant somebody could keep
+the password an administrator had given them by "changing" it to itself at the
+first sign-in, while the app recorded that they had chosen their own.
+
+**Changing it signs the account out everywhere else, and says so.** The server
+already did that. The dialog now tells the person, because being signed out on
+another machine with nothing said reads as a fault.
+
+**The rule is said beside the field, from the source the server uses.**
+`src/shared/passwordRules.ts` holds the minimum length and the sentence, so the
+hint under "New password" cannot drift from what is enforced.
+
+Two things changed around it. The extra link made the bar wider than a window
+snapped to half a laptop screen, so the tabs now take a row of their own at the
+width the page's columns already collapse at, not only on a phone; and the name
+is what gives way when the bar is tight, never a tab or a link - measured from
+320px to 1920px for an administrator and for a member with a long name. And on
+a phone the dialog sits at the top of the screen rather than the middle, so its
+buttons are not under the keyboard. That last one is reasoned from the layout,
+not measured: a test browser has no on-screen keyboard to raise.

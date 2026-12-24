@@ -1,6 +1,6 @@
 # Load Sheet Generator — project brief
 
-*A summary for a non-technical reader. Last updated 18 November 2026.*
+*A summary for a non-technical reader. Last updated 24 December 2026.*
 
 ---
 
@@ -104,9 +104,9 @@ runs is a safety net worth keeping.
   Failures are recorded deliberately, so the app can tell the next person that a
   particular combination of fields has gone wrong before.
 - **Accounts** and **Audit** (administrators only). Audit records every action —
-  sign-ins and refused sign-ins, sheets described, downloaded, saved and failed,
-  queries written, accounts changed, repository deletions — **12 kinds of event
-  in total**, each presented as a readable line rather than a log dump.
+  sign-ins and refused sign-ins, password changes and refused ones, sheets
+  described, downloaded, saved and failed, queries written, accounts changed,
+  repository deletions — **13 kinds of event in total**, each presented as a readable line rather than a log dump.
 
 ---
 
@@ -160,8 +160,8 @@ what separates this from a generic code generator:
 | Saved queries read for the query writer | **96** |
 | Distinct column expressions the app recognises | **209** |
 | Automatic checks run before any download | **46** |
-| Kinds of action recorded in the audit trail | **12** |
-| Automated tests, all passing | **230** in **22** files |
+| Kinds of action recorded in the audit trail | **13** |
+| Automated tests, all passing | **240** in **22** files |
 | Lines of code | **~14,000** |
 | Manual steps to produce a checked load sheet | **1** (describe it) |
 | Files the app uploads to SAP Commerce on its own | **0**, by design |
@@ -204,7 +204,7 @@ concentrated in the failure case, which is the expensive one.
 ## Current status
 
 Working and deployed. Six tabs — Build one, Write a query, Repository, History,
-and, for administrators, Accounts and Audit. 230 automated tests pass and both
+and, for administrators, Accounts and Audit. 240 automated tests pass and both
 halves of the application build cleanly. The next two steps are to run one
 generated sheet through the admin console end to end, and to load the full field
 list.

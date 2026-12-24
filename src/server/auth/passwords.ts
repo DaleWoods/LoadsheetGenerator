@@ -25,15 +25,8 @@ const KEY_LENGTH = 64;
 // N=32768 needs, so it is raised rather than the cost being lowered.
 const MAX_MEM = 96 * 1024 * 1024;
 
-export const MINIMUM_PASSWORD_LENGTH = 10;
-
-export function passwordProblem(password: string): string | null {
-  if (password.length < MINIMUM_PASSWORD_LENGTH) {
-    return `A password needs at least ${MINIMUM_PASSWORD_LENGTH} characters.`;
-  }
-  if (password.trim().length === 0) return 'A password cannot be only spaces.';
-  return null;
-}
+// The rule itself is shared with the page, which says it beside the form.
+export { MINIMUM_PASSWORD_LENGTH, passwordProblem } from '../../shared/passwordRules.js';
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

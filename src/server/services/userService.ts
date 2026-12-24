@@ -255,8 +255,20 @@ function throttled(keys: string[]): { retryInSeconds: number } | null {
   return null;
 }
 
+/** The two counts a wrong password is held against: this person from this address, and this person at all. */
+function throttleKeys(username: string, ip: string | undefined): string[] {
+  return [attemptKey(username, ip), `${normaliseUsername(username)}|*`];
+}
+
+function countFailure(keys: string[]): void {
+  sweep();
+  for (const key of keys) {
+    attempts.set(key, { count: (failuresFor(key)?.count ?? 0) + 1, until: Date.now() + LOCKOUT_MS });
+  }
+}
+
 export async function signIn(db: Db, username: string, password: string, ip?: string): Promise<SignInResult> {
-  const keys = [attemptKey(username, ip), `${normaliseUsername(username)}|*`];
+  const keys = throttleKeys(username, ip);
   const blocked = throttled(keys);
   if (blocked) return { ok: false, reason: 'throttled', retryInSeconds: blocked.retryInSeconds };
 
@@ -268,10 +280,7 @@ export async function signIn(db: Db, username: string, password: string, ip?: st
   const user = row ? toUser(row) : undefined;
 
   if (!user || !correct) {
-    sweep();
-    for (const key of keys) {
-      attempts.set(key, { count: (failuresFor(key)?.count ?? 0) + 1, until: Date.now() + LOCKOUT_MS });
-    }
+    countFailure(keys);
     return { ok: false, reason: 'unknown' };
   }
   if (user.disabled) return { ok: false, reason: 'disabled' };
@@ -284,6 +293,58 @@ export async function signIn(db: Db, username: string, password: string, ip?: st
 /** For tests, which sign in wrongly on purpose. */
 export function resetThrottle(): void {
   attempts.clear();
+}
+
+/* -------------------------------------------------------------------------- */
+/* Changing your own password                                                  */
+/* -------------------------------------------------------------------------- */
+
+export type OwnPasswordChange =
+  | { ok: true }
+  | { ok: false; reason: 'throttled'; retryInSeconds: number }
+  | { ok: false; reason: 'wrongCurrent' }
+  | { ok: false; reason: 'weak'; problem: string }
+  | { ok: false; reason: 'unchanged' };
+
+/**
+ * Somebody who is already signed in, replacing their own password.
+ *
+ * The current password is asked for again, and a wrong one is counted with the
+ * sign-in failures and limited by them. A session is not proof enough on its
+ * own: a laptop left unlocked, or a cookie somebody else has got hold of, would
+ * otherwise be the means of locking its owner out - and, with no limit, an
+ * unlimited number of guesses at the password itself, which is worth more than
+ * the session because it outlasts it.
+ *
+ * The same password again is refused. Accepting it let an account keep the
+ * password an administrator had handed out, while the app recorded that its
+ * owner had chosen their own.
+ */
+export async function changeOwnPassword(
+  db: Db,
+  user: Pick<User, 'id' | 'username'>,
+  currentPassword: string,
+  newPassword: string,
+  ip?: string,
+): Promise<OwnPasswordChange> {
+  const keys = throttleKeys(user.username, ip);
+  const blocked = throttled(keys);
+  if (blocked) return { ok: false, reason: 'throttled', retryInSeconds: blocked.retryInSeconds };
+
+  const row = await db.get<{ password_hash: string }>('SELECT password_hash FROM app_user WHERE id = ?', [user.id]);
+  if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
+    countFailure(keys);
+    return { ok: false, reason: 'wrongCurrent' };
+  }
+  for (const key of keys) attempts.delete(key);
+
+  const problem = passwordProblem(newPassword);
+  if (problem) return { ok: false, reason: 'weak', problem };
+  // Compared through the hash, so it is the same comparison signing in makes.
+  if (await verifyPassword(newPassword, row.password_hash)) return { ok: false, reason: 'unchanged' };
+
+  await setPassword(db, user.id, newPassword);
+  return { ok: true };
 }
 
 /* -------------------------------------------------------------------------- */

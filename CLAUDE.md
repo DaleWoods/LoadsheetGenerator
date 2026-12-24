@@ -209,6 +209,18 @@ checking, and hides none of the result.
   own password needs); `requireUser` also insists the password is the user's
   own rather than one an administrator handed out.
 
+- **A 401 means one thing to the page: the session has gone.** `json()` in
+  `src/web/api.ts` answers any 401 by firing `SESSION_ENDED`, and the shell
+  then asks the server who is signed in and redraws around the answer. So a
+  route says 401 for a missing session and for nothing else. The password route
+  used to say it for a wrong current password as well; that is a 400 with a
+  sentence now, and `auth.test.ts` holds it there.
+
+- **The bar goes to two rows at the width the page's columns collapse at, and
+  the two must stay the same width.** Above it the repository's detail pane is
+  sticky at an offset that assumes a one-row bar; below it nothing is sticky.
+  Move one breakpoint without the other and the pane tucks under the bar.
+
 - **An export's query names values, never macros.** ImpEx substitutes macros
   everywhere in the file, so a `$catalogVersion` inside a FlexibleSearch query
   pastes a column definition into the SQL. The catalog and version are read out

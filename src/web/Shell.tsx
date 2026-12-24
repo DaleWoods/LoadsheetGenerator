@@ -15,6 +15,7 @@ import { HistoryPanel } from './HistoryPanel.js';
 import { QueriesPanel } from './QueriesPanel.js';
 import { RepositoryPanel } from './RepositoryPanel.js';
 import { LoginPage } from './LoginPage.js';
+import { PasswordDialog } from './PasswordDialog.js';
 import {
   SESSION_ENDED,
   fetchItemTypes,
@@ -41,6 +42,7 @@ export function Shell(): JSX.Element {
   };
   const [itemTypes, setItemTypes] = useState<ItemType[]>([]);
   const [queriesEnabled, setQueriesEnabled] = useState(false);
+  const [changingPassword, setChangingPassword] = useState(false);
   const nav = useRef<HTMLElement>(null);
 
   // On a phone the tabs are wider than the screen and scroll sideways, and a
@@ -87,6 +89,13 @@ export function Shell(): JSX.Element {
       .catch(() => setUser(null))
       .finally(() => setKnown(true));
   }, []);
+
+  // The dialog is only ever closed by itself. A session that ends underneath
+  // it takes the whole page away without that happening, and it would be
+  // standing open again, unasked, when its owner next signed in.
+  useEffect(() => {
+    if (!user || user.mustChange) setChangingPassword(false);
+  }, [user]);
 
   // The session ran out, or was ended, while the app was open. Asked again
   // rather than assumed: the answer may be "signed in, but choose a password".
@@ -161,7 +170,12 @@ export function Shell(): JSX.Element {
           ) : null}
         </nav>
         <span className="who">
-          {user.displayName}
+          <span className="who-name" title={user.displayName}>
+            {user.displayName}
+          </span>
+          <button type="button" className="link" onClick={() => setChangingPassword(true)}>
+            change password
+          </button>
           <button
             type="button"
             className="link"
@@ -173,6 +187,9 @@ export function Shell(): JSX.Element {
           </button>
         </span>
       </div>
+      {changingPassword ? (
+        <PasswordDialog username={user.username} onClose={() => setChangingPassword(false)} />
+      ) : null}
       {/*
         * Kept mounted and hidden rather than rendered only when it is the tab
         * in front. Unmounting it threw away a sheet that was half built - the

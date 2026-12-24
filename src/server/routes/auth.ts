@@ -7,13 +7,12 @@ import { env } from '../config/env.js';
 import { requireSignedIn } from '../auth/middleware.js';
 import {
   SESSION_COOKIE,
+  changeOwnPassword,
   endSession,
-  setPassword,
   signIn,
   startSession,
   type User,
 } from '../services/userService.js';
-import { verifyPassword } from '../auth/passwords.js';
 
 const credentials = z.object({ username: z.string().min(1).max(80), password: z.string().min(1).max(400) });
 const change = z.object({ currentPassword: z.string().min(1).max(400), newPassword: z.string().min(1).max(400) });
@@ -114,31 +113,57 @@ export function authRoutes(db: Db): Router {
       res.status(400).json({ error: 'Enter your current password and the new one.' });
       return;
     }
-    const stored = await db.get<{ password_hash: string }>('SELECT password_hash FROM app_user WHERE id = ?', [
-      req.user!.id,
-    ]);
-    if (!stored || !(await verifyPassword(parsed.data.currentPassword, stored.password_hash))) {
-      res.status(401).json({ error: 'That is not your current password.' });
-      return;
-    }
-    try {
-      await setPassword(db, req.user!.id, parsed.data.newPassword);
-    } catch (err) {
-      res.status(400).json({ error: (err as Error).message });
+    const user = req.user!;
+    const result = await changeOwnPassword(db, user, parsed.data.currentPassword, parsed.data.newPassword, req.ip);
+    if (!result.ok) {
+      if (result.reason === 'throttled' || result.reason === 'wrongCurrent') {
+        // A run of these from one session is somebody guessing at a password
+        // from a seat that is already signed in, which an administrator wants
+        // to see as much as a run of refused sign-ins.
+        void record(db, {
+          userId: user.id,
+          username: user.username,
+          action: 'session.passwordRefused',
+          summary: `A password change was refused for ${user.displayName}`,
+          detail: { reason: result.reason },
+          ip: addressOf(req),
+        });
+      }
+      if (result.reason === 'throttled') {
+        res.status(429).json({
+          error: `Too many attempts. Try again in ${Math.ceil(result.retryInSeconds / 60)} minute(s).`,
+        });
+        return;
+      }
+      // Never a 401 from here on. To the page a 401 means the session itself
+      // has gone: it goes back to ask who is signed in and redraws around the
+      // answer, which is not what a mistyped password should set off.
+      res.status(400).json({
+        error:
+          result.reason === 'wrongCurrent'
+            ? 'That is not your current password.'
+            : result.reason === 'unchanged'
+              ? 'That is the password you already have. Choose a different one.'
+              : result.problem,
+      });
       return;
     }
     // Changing a password ends every session, so this one is replaced.
-    const session = await startSession(db, req.user!.id, req.get('user-agent') ?? undefined);
+    const session = await startSession(db, user.id, req.get('user-agent') ?? undefined);
     setCookie(res, session.token, session.expiresAt);
     void record(db, {
-      userId: req.user!.id,
-      username: req.user!.username,
+      userId: user.id,
+      username: user.username,
       action: 'session.passwordChanged',
-      summary: `${req.user!.displayName} set their own password`,
-      detail: { wasTemporary: req.user!.mustChange === true },
+      // Two different events under one action: replacing a password somebody
+      // else chose is the end of being let in, and changing your own is not.
+      summary: user.mustChange
+        ? `${user.displayName} set their own password`
+        : `${user.displayName} changed their password`,
+      detail: { wasTemporary: user.mustChange === true },
       ip: addressOf(req),
     });
-    res.json({ user: publicUser({ ...req.user!, mustChange: false }) });
+    res.json({ user: publicUser({ ...user, mustChange: false }) });
   });
 
   return router;

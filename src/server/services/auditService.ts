@@ -22,6 +22,7 @@ export type AuditAction =
   | 'session.refused'
   | 'session.signedOut'
   | 'session.passwordChanged'
+  | 'session.passwordRefused'
   | 'account.created'
   | 'account.updated'
   | 'sheet.described'

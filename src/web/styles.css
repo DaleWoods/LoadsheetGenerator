@@ -45,6 +45,9 @@
   --radius: 10px;
   --radius-sm: 6px;
   --shadow: 0 1px 2px rgba(17, 26, 34, 0.04), 0 4px 12px rgba(17, 26, 34, 0.05);
+  /* Something lifted off the page, and what the page is dimmed with beneath it. */
+  --shadow-raised: 0 2px 6px rgba(17, 26, 34, 0.08), 0 16px 44px rgba(17, 26, 34, 0.2);
+  --scrim: rgba(17, 26, 34, 0.45);
 
   --sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Consolas, monospace;
@@ -235,13 +238,28 @@ button.tab.current {
   border-bottom-color: var(--navy);
 }
 
+/*
+ * The name, then its two links. A grid rather than a row, because of what it
+ * can be squeezed to: the name's column may go to nothing and the links'
+ * columns may not, so the least this can be is the two links. And it gives way
+ * long before the tabs do - a long name is shortened, rather than a tab pushed
+ * off the end of the bar or "sign out" off the edge of a phone.
+ */
 .who {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, auto) max-content max-content;
   align-items: center;
-  gap: 10px;
+  column-gap: 4px;
+  flex: 0 10000 auto;
   font-size: 13px;
   color: var(--muted);
   white-space: nowrap;
+}
+.who-name {
+  min-width: 0;
+  margin-right: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* -------------------------------------------------------------- controls - */
@@ -395,6 +413,67 @@ button.chip.on {
   background: var(--navy);
   border-color: var(--navy);
   color: #fff;
+}
+
+/* --------------------------------------------------------------- dialog - */
+
+/*
+ * Sized for a phone first: the full width less a margin there, and it scrolls
+ * inside itself, so the buttons can still be reached when the keyboard has
+ * taken half the screen.
+ */
+dialog.dialog {
+  width: min(400px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100vh - 24px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-raised);
+}
+/* The value is repeated for browsers whose backdrop cannot yet see a custom property. */
+dialog.dialog::backdrop {
+  background: var(--scrim, rgba(17, 26, 34, 0.45));
+}
+.dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 24px;
+}
+.dialog-body h2 {
+  margin: 0;
+  font-size: 17px;
+}
+.dialog-body p {
+  margin: 0;
+}
+.dialog-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.field-hint {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.dialog-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 4px;
 }
 
 /* ----------------------------------------------------------------- text - */
@@ -1277,34 +1356,66 @@ ul.facts code {
 }
 
 /*
- * A phone: the tabs get a row of their own, the full width of the screen. On
- * one row they shared it with the name and "sign out", which left room for two
- * and a half tabs - "Repository" arrived as "Re" - and the bar looked broken.
+ * Narrower than the bar's own contents, the tabs get a row of their own, the
+ * full width: a phone, a tablet, and a window snapped to half a laptop screen,
+ * as it would be with HAC open beside it. On one row the tabs shared it with
+ * the name and its links and scrolled sideways - on a phone "Repository"
+ * arrived as "Re", and in a half-width window the last of them went off the
+ * edge. The width is the one the page's own columns collapse at, so there is
+ * one narrow layout rather than two.
  */
-@media (max-width: 640px) {
+@media (max-width: 1040px) {
   .topbar {
     flex-wrap: wrap;
-    padding: 0 12px;
-    gap: 0 10px;
+    row-gap: 0;
   }
   .brand {
     padding: 8px 0;
   }
-  .brand-name {
-    display: none;
-  }
+  /*
+   * Takes what is left of the first row and no more, so it is the name that
+   * gives way - never a link pushed off the screen, never a wrap to a third row.
+   */
   .who {
-    margin-left: auto;
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: end;
   }
   .topbar nav {
     order: 1;
-    flex: 0 0 calc(100% + 24px);
-    margin: 0 -12px;
-    padding: 0 2px;
+    flex: 0 0 calc(100% + 56px);
+    margin: 0 -28px;
+    padding: 0 14px;
     border-top: 1px solid var(--line);
   }
   button.tab {
+    padding: 12px 14px;
+  }
+}
+
+/* A phone: tighter at the edges, and the brand gives up its name. */
+@media (max-width: 640px) {
+  .topbar {
+    padding: 0 12px;
+    column-gap: 10px;
+  }
+  .brand-name {
+    display: none;
+  }
+  .topbar nav {
+    flex-basis: calc(100% + 24px);
+    margin: 0 -12px;
+    padding: 0 2px;
+  }
+  button.tab {
     padding: 12px 10px;
+  }
+  /*
+   * At the top rather than the middle: the keyboard takes the lower half of a
+   * phone, and a dialog centred on the screen keeps its buttons underneath it.
+   */
+  dialog.dialog {
+    margin-top: 12px;
   }
   /*
    * A field row wraps here, and a spacer left at the end of the first line

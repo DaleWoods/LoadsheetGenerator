@@ -145,6 +145,8 @@ account a *new* password there resets it, which is the way back in when the
 only administrator is locked out; the same values arriving again on a restart
 change nothing, so a deploy does not sign the administrator out or undo a
 password they changed in the app. Add everyone else in the app, under Accounts.
+Anybody signed in can change their own password from the bar: it asks for the
+current one again, and signs that account out everywhere else.
 Running the built service over plain http locally also needs
 `SESSION_COOKIE_SECURE=false`.
 
@@ -188,7 +190,7 @@ living - see `CLAUDE.md` for what that rules in and out.
 
 An administrator-only tab recording every action: load sheets described and
 downloaded, saves and removals, queries written, sign-ins and the ones refused,
-and every change to an account. Each kind is presented in its own shape rather
+password changes and the ones refused, and every change to an account. Each kind is presented in its own shape rather
 than as a row of JSON, grouped by day, filterable by action and by person.
 
 It is separate from the history, which records what was built so it can be

@@ -26,6 +26,7 @@ const ACTIONS: Record<string, { label: string; tone: 'plain' | 'notable' | 'warn
   'session.signedOut': { label: 'Signed out', tone: 'plain' },
   'session.refused': { label: 'Sign-in refused', tone: 'warn' },
   'session.passwordChanged': { label: 'Password changed', tone: 'plain' },
+  'session.passwordRefused': { label: 'Password change refused', tone: 'warn' },
   'account.created': { label: 'Account created', tone: 'notable' },
   'account.updated': { label: 'Account changed', tone: 'notable' },
 };
@@ -146,6 +147,14 @@ function Detail({ event }: { event: AuditEvent }): JSX.Element | null {
               ? 'account switched off'
               : 'wrong username or password'}
         </span>
+      </div>
+    );
+  }
+
+  if (event.action === 'session.passwordRefused') {
+    return (
+      <div className="audit-facts">
+        <span className="tag">{d.reason === 'throttled' ? 'too many attempts' : 'wrong current password'}</span>
       </div>
     );
   }
