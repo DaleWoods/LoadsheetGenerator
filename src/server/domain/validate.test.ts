@@ -33,6 +33,43 @@ describe('reading a generated script back', () => {
   });
 });
 
+describe('codes a spreadsheet has damaged', () => {
+  const check = (rows: string[][]) => {
+    const out = generateLoadSheet(flagSpec(rows), context, at);
+    return { out, codes: out.findings.map((f) => `${f.severity} ${f.code}`) };
+  };
+
+  it('refuses a code shortened to scientific notation', () => {
+    // What a narrow column shows for 17331268, and what copying it gives.
+    const { out, codes } = check([
+      ['1.73313E+07', 'TRUE'],
+      ['17331097', 'TRUE'],
+    ]);
+    expect(codes).toContain('error csv.shortenedNumber');
+    expect(out.packageable).toBe(false);
+    expect(out.findings.find((f) => f.code === 'csv.shortenedNumber')).toMatchObject({ row: 2 });
+  });
+
+  it('refuses a code with a space on the end of it', () => {
+    // Not reachable from the page, which takes them off as rows are pasted.
+    const { out, codes } = check([
+      ['17331268 ', 'TRUE'],
+      ['\u00a017331097', 'TRUE'],
+    ]);
+    expect(codes.filter((c) => c === 'error csv.keySpaces')).toHaveLength(2);
+    expect(out.packageable).toBe(false);
+  });
+
+  it('has nothing to say about codes as they should be', () => {
+    const { out, codes } = check([
+      ['17331268', 'TRUE'],
+      ['408100178490', 'FALSE'],
+    ]);
+    expect(codes).toEqual([]);
+    expect(out.packageable).toBe(true);
+  });
+});
+
 describe('the checks that stop a broken zip', () => {
   it('catches an offset that does not match the CSV that was written', () => {
     // The See More Styles bug, staged deliberately: a CSV with the leading

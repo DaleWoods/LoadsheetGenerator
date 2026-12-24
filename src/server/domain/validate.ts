@@ -11,6 +11,7 @@
 
 import { normaliseBoolean } from '../../shared/fieldTypes.js';
 import { parseCsv } from '../../shared/csv.js';
+import { isShortenedNumber, tidyCell } from '../../shared/paste.js';
 import { catalogVersionValues, selectionProblems } from './exportQuery.js';
 import type { ResolvedLoadSheet } from './resolve.js';
 
@@ -405,6 +406,33 @@ function validateCsvBlock(
             row: rowNumber,
           });
         }
+      }
+      // A spreadsheet shows a long number in a narrow column as 1.73313E+07,
+      // and what is copied out of it is what it shows. As a key that is a
+      // code nothing has, which INSERT_UPDATE then creates; anywhere else it
+      // is a value that has lost its digits. Neither can be mended from here.
+      if (isShortenedNumber(value)) {
+        add({
+          severity: column.unique ? 'error' : 'warning',
+          code: 'csv.shortenedNumber',
+          message:
+            `${csv.file} row ${rowNumber}, "${column.label}": ${JSON.stringify(value.trim())} is a number a spreadsheet has shortened, and the digits it dropped are gone. ` +
+            'Copy it again from a column wide enough to show it in full, or one formatted as text.',
+          block: blockIndex,
+          column: columnIndex,
+          row: rowNumber,
+        });
+      } else if (column.unique && value.trim() !== '' && tidyCell(value) !== value) {
+        // The page takes these off as rows are pasted. One that arrives here
+        // came another way, and "17331268 " matches nothing.
+        add({
+          severity: 'error',
+          code: 'csv.keySpaces',
+          message: `${csv.file} row ${rowNumber}, "${column.label}": ${JSON.stringify(value)} has a space on the end of it, so it will not match ${JSON.stringify(tidyCell(value))}.`,
+          block: blockIndex,
+          column: columnIndex,
+          row: rowNumber,
+        });
       }
       // A value in a column WOSG heads "(Leave Blank)" is almost always a row
       // that has slipped a column, which is the failure this app exists to

@@ -17,6 +17,26 @@ describe('lining a paste up with the columns', () => {
     expect(result.rows).toEqual([['17331268', 'Steel, 41mm, automatic']]);
   });
 
+  it('takes the spaces a spreadsheet leaves off the ends of a cell, and says so', () => {
+    // An ordinary space, a non-breaking one and a zero-width one. None can be
+    // seen in the box, and "17331268 " is not a code anything has.
+    const result = alignPastedRows('17331268 \tA description\tkeywords\n\u00a017331097\tAnother \u200b\tmore', labels);
+    expect(result.rows).toEqual([
+      ['17331268', 'A description', 'keywords'],
+      ['17331097', 'Another', 'more'],
+    ]);
+    expect(result.notes).toContain('Took stray spaces off the ends of 3 cells.');
+  });
+
+  it('leaves the inside of a cell alone, and an empty leading cell where it is', () => {
+    const result = alignPastedRows('17331268\tSteel  case, 41mm\tkeywords\n\t17331097\tmore', labels);
+    expect(result.rows).toEqual([
+      ['17331268', 'Steel  case, 41mm', 'keywords'],
+      ['', '17331097', 'more'],
+    ]);
+    expect(result.notes.some((note) => note.includes('stray spaces'))).toBe(false);
+  });
+
   it('drops a pasted heading row rather than loading it as data', () => {
     const text = 'SKU,Meta Description,Meta Keywords\n17331268,A description,keywords';
     const result = alignPastedRows(text, labels);

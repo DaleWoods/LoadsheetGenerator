@@ -212,7 +212,8 @@ checking, and hides none of the result.
   name is surfaced as a "did you mean", never substituted.
 
 - **Validate before packaging.** Column count and order between the header line
-  and the CSV, TRUE/FALSE in flag columns, the offset against the layout. The
+  and the CSV, TRUE/FALSE in flag columns, a code a spreadsheet has shortened
+  or left a space on, the offset against the layout. The
   checks read the files as written, not the model they came from, so a generator
   bug surfaces the same way a bad specification does. A finding at error
   severity stops the zip.

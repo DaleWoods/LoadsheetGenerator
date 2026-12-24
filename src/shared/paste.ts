@@ -43,6 +43,30 @@ function normalise(label: string): string {
 }
 
 /**
+ * A cell without the spaces a spreadsheet leaves on its ends.
+ *
+ * Ordinary spaces, the non-breaking one that comes out of web pages and some
+ * exports, and the zero-width one that cannot be seen at all. None of them is
+ * ever part of a code, and "17331268 " is not 17331268: ImpEx matches the key
+ * exactly, so a code with a space on it finds nothing, and under INSERT_UPDATE
+ * a key that finds nothing is a record to create.
+ */
+export function tidyCell(cell: string): string {
+  return cell.replace(/^[\s\u200b]+|[\s\u200b]+$/g, '');
+}
+
+/**
+ * A number a spreadsheet has shortened to fit its column: 1.73313E+07.
+ *
+ * What is copied out of a cell is what the cell shows, so the digits it
+ * dropped are gone - this was 17331268, or 17331342. It cannot be put right
+ * here, only caught: left alone it is loaded as a code like any other.
+ */
+export function isShortenedNumber(cell: string): boolean {
+  return /^\d(?:[.,]\d+)?E\+\d+$/i.test(tidyCell(cell));
+}
+
+/**
  * A row that repeats the column headings rather than holding data.
  *
  * Matching is loose on purpose. The headings somebody pastes came from the CSV
@@ -85,6 +109,22 @@ export function alignPastedRows(text: string, labels: string[]): AlignedRows {
   if (tooWide && rows.every((row) => (row[0] ?? '').trim() === '')) {
     rows = rows.map((row) => row.slice(1));
     notes.push('Dropped the leading blank type column - the app writes that itself.');
+  }
+
+  // Spaces on the ends of a cell come off, and it is said that they did. They
+  // come with a paste from a web page or another system's export, they cannot
+  // be seen in the box, and on a code they are the difference between matching
+  // a product and not.
+  let tidied = 0;
+  rows = rows.map((row) =>
+    row.map((cell) => {
+      const clean = tidyCell(cell);
+      if (clean !== cell && clean !== '') tidied++;
+      return clean;
+    }),
+  );
+  if (tidied > 0) {
+    notes.push(`Took stray spaces off the ends of ${tidied} cell${tidied === 1 ? '' : 's'}.`);
   }
 
   const ragged = rows.filter((row) => row.length !== labels.length).length;

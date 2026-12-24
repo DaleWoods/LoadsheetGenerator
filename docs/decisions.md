@@ -831,3 +831,32 @@ treats a default, not run. No generated sheet has been imported yet.
 `/healthz` now says which commit is running. This change touches only the
 server, so the page's files keep their names and there was nothing else to see
 from outside that it had gone live.
+
+## What a spreadsheet does to a code on the way in
+
+Measured by pasting damaged rows through the real code: every one of them went
+into the CSV as it stood, with no finding and a zip offered. Two are now dealt
+with, differently, because they are different kinds of damage.
+
+**Spaces on the ends of a cell come off, and the page says how many.** An
+ordinary space, the non-breaking one web pages and some exports leave, the
+zero-width one nobody can see. None is ever part of a code, and ImpEx matches
+the key exactly: `"17331268 "` finds nothing, and under INSERT_UPDATE a key
+that finds nothing is a record to create. This is cleaning, which the app is
+otherwise wary of, and it is allowed here for the reason the pasted heading row
+is dropped: it can only be right, and it is reported rather than done quietly.
+The validator still refuses a key with a space on it, for rows that arrive some
+other way than the page.
+
+**A number shortened to `1.73313E+07` is refused, not repaired.** A narrow
+column shows a long number that way and copying copies what is shown, so the
+digits are gone - there is nothing to clean it back to. On a key it stops the
+zip; in any other column it is a warning, since a value that has lost its
+digits is still worth a look.
+
+**Not caught, on purpose, until the shape of a code is known.** A leading zero
+a spreadsheet has dropped, and a heading row worded differently from the
+columns, both come down to "this does not look like the other codes" - and
+that needs to be told what a WOSG code looks like. Dale's own stock query has
+twelve-digit codes beside the eight-digit ones, so "eight digits" would have
+been a guess. Asked, not assumed.
