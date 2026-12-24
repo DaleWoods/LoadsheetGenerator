@@ -10,7 +10,7 @@ import { formatFlexQuery, type Condition, type FlexQuery } from '../../shared/fl
 import { flexLibrary } from '../library/flexLibrary.js';
 import { validateFlexQuery, type FlexFinding, type SheetFields } from '../domain/flexValidate.js';
 import type { Catalogue } from '../domain/catalogue.js';
-import type { FlexResolution, FlexResolver } from '../integrations/flexResolver.js';
+import type { FlexResolution, FlexResolver, LoadedType } from '../integrations/flexResolver.js';
 
 export interface FlexResult {
   name: string;
@@ -93,14 +93,34 @@ export function sheetFieldsFrom(catalogue: Catalogue): SheetFields {
   };
 }
 
+/** The same knowledge as a list, for the catalogue the model is shown. */
+export function loadedTypesFrom(catalogue: Catalogue): LoadedType[] {
+  return catalogue.itemTypes
+    .map((summary) => ({
+      type: summary.itemType,
+      fields: catalogue
+        .forItemType(summary.itemType)
+        .filter((entry) => entry.kind === 'attribute')
+        .map((entry) => entry.attribute),
+    }))
+    .filter((type) => type.fields.length > 0);
+}
+
+/** What the load sheets know about fields, for the checks and for the model. */
+export interface SheetKnowledge {
+  sheetFields?: SheetFields;
+  loaded?: LoadedType[];
+}
+
 export async function describeQuery(
   description: string,
   resolve: FlexResolver,
   today = new Date().toISOString().slice(0, 10),
-  sheetFields?: SheetFields,
+  sheets: SheetKnowledge = {},
 ): Promise<FlexResult> {
+  const { sheetFields, loaded } = sheets;
   const library = flexLibrary();
-  const { resolution } = await resolve({ description, library, today });
+  const { resolution } = await resolve({ description, library, today, ...(loaded ? { loaded } : {}) });
 
   // A question back means there is nothing to write yet; the shape it needs is
   // one this app does not carry, and saying so beats a query that half does it.

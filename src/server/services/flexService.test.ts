@@ -6,14 +6,16 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { describeQuery, sheetFieldsFrom } from './flexService.js';
-import type { FlexResolution, FlexResolver } from '../integrations/flexResolver.js';
+import { describeQuery, loadedTypesFrom, sheetFieldsFrom } from './flexService.js';
+import { catalogueForPrompt, type FlexResolution, type FlexResolver } from '../integrations/flexResolver.js';
+import { flexLibrary } from '../library/flexLibrary.js';
 import { buildCatalogue } from '../domain/catalogue.js';
 import { normaliseSeed } from '../library/seedTemplates.js';
 import { readSeedFile } from '../library/seedLibrary.js';
 
 /** What the load sheets know about each type's fields, from the seeded library. */
-const sheetFields = sheetFieldsFrom(buildCatalogue(normaliseSeed(readSeedFile())));
+const loadSheets = buildCatalogue(normaliseSeed(readSeedFile()));
+const sheetFields = sheetFieldsFrom(loadSheets);
 
 function answering(resolution: Partial<FlexResolution>): FlexResolver {
   return async () => ({
@@ -296,7 +298,7 @@ describe('what the load sheets know, offered to the query checks', () => {
         'the product with this EAN',
         answering({ ...product, select: [col('p', 'code', 'SKU')], where: [cond('p', 'EAN', 'eq', '5012345678900')] }),
         undefined,
-        fields,
+        { ...(fields ? { sheetFields: fields } : {}) },
       );
     expect(codes(await ask(sheetFields))).not.toContain('flex.pkValue');
     // Without that second opinion there is only the number to go on.
@@ -308,7 +310,7 @@ describe('what the load sheets know, offered to the query checks', () => {
       'approved products',
       answering({ ...product, select: [col('p', 'code', 'SKU')], where: [cond('p', 'approvalstatus', 'eq', '8796100493403')] }),
       undefined,
-      sheetFields,
+      { sheetFields },
     );
     expect(codes(out)).toContain('flex.pkValue');
   });
@@ -323,7 +325,7 @@ describe('what the load sheets know, offered to the query checks', () => {
           where: [cond('p', 'clickAndCollectRestricted', 'eq', 'true')],
         }),
         undefined,
-        fields,
+        { ...(fields ? { sheetFields: fields } : {}) },
       );
     expect(codes(await ask(sheetFields))).not.toContain('flex.unknownField');
     expect(codes(await ask())).toContain('flex.unknownField');
@@ -334,7 +336,7 @@ describe('what the load sheets know, offered to the query checks', () => {
       'facet types',
       answering({ from: { type: 'ProductFacetType', alias: 'pft' }, select: [col('pft', 'name[en]', 'Name')] }),
       undefined,
-      sheetFields,
+      { sheetFields },
     );
     expect(codes(facets)).toEqual([]);
     expect(facets.query).toBe("SELECT {pft:name[en]} 'Name' FROM {ProductFacetType AS pft}");
@@ -364,3 +366,36 @@ describe('a condition with nothing to compare against', () => {
     expect(empty[0]!.message).toContain('{o:date}');
   });
 });
+
+describe('what the model is shown', () => {
+  const library = flexLibrary();
+  const text = catalogueForPrompt(library, loadedTypesFrom(loadSheets));
+
+  it('is the whole library, not the first forty of each', () => {
+    expect(library.types.length).toBeGreaterThan(40);
+    expect(library.joins.length).toBeGreaterThan(40);
+    for (const type of library.types) expect(text, type.type).toContain(`${type.type} (${type.uses} queries)`);
+    for (const join of library.joins) expect(text, join.on).toContain(`${join.from} to ${join.to}: ON ${join.on}`);
+  });
+
+  it('adds the fields the load sheets load, without repeating the ones already queried', () => {
+    const loaded = text.split('FIELDS THEIR LOAD SHEETS LOAD')[1]!.split('JOINS THEY HAVE WRITTEN')[0]!;
+    const product = loaded.split('\n').find((line) => line.startsWith('Product: '))!;
+    expect(product).toContain('clickAndCollectRestricted');
+    // `code` is in their queries already, so it is listed once, up there.
+    expect(product.split(': ')[1]!.split(', ')).not.toContain('code');
+    // A type nobody has queried at all is still offered.
+    expect(loaded).toContain('ProductFacetType: ');
+  });
+
+  it('passes what the load sheets know on to the model', async () => {
+    let seen: unknown;
+    const resolver: FlexResolver = async (input) => {
+      seen = input.loaded;
+      return answering({ select: [col('o', 'code', 'Order')] })(input);
+    };
+    await describeQuery('orders', resolver, undefined, { loaded: loadedTypesFrom(loadSheets) });
+    expect(Array.isArray(seen) && (seen as unknown[]).length > 5).toBe(true);
+  });
+});
+

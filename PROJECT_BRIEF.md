@@ -119,7 +119,7 @@ the group's own files rather than written from general knowledge:
 |---|---|
 | **329 real load sheet files** from the production export | **109 script definitions**, machine-read |
 | **107 scripts** kept in the app as reference | **34** of them exports, **58** imports |
-| **96 saved queries** from the group's own back office | **59 item types** and **106 join conditions** mapped |
+| **96 saved queries** from the group's own back office | **57 item types** and **83 join conditions** mapped |
 | The script definitions | **209 distinct column expressions** across **825** uses, **17 item types**, **18 macros** |
 | **59 spreadsheet-loading blocks** | the offset rule, confirmed: **56** take `0`, **3** take `-1` — never computed, always copied from what works |
 | Business knowledge captured in conversation | **7** transactional sites with their order prefixes, **26** catalogues and their versions, the click-and-collect rule, the delivery-type values |
@@ -161,7 +161,7 @@ what separates this from a generic code generator:
 | Distinct column expressions the app recognises | **209** |
 | Automatic checks run before any download | **50** |
 | Kinds of action recorded in the audit trail | **13** |
-| Automated tests, all passing | **260** in **22** files |
+| Automated tests, all passing | **268** in **22** files |
 | Lines of code | **~14,000** |
 | Manual steps to produce a checked load sheet | **1** (describe it) |
 | Files the app uploads to SAP Commerce on its own | **0**, by design |
@@ -204,7 +204,7 @@ concentrated in the failure case, which is the expensive one.
 ## Current status
 
 Working and deployed. Six tabs — Build one, Write a query, Repository, History,
-and, for administrators, Accounts and Audit. 260 automated tests pass and both
+and, for administrators, Accounts and Audit. 268 automated tests pass and both
 halves of the application build cleanly. The next two steps are to run one
 generated sheet through the admin console end to end, and to load the full field
 list.

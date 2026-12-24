@@ -7,7 +7,7 @@ import type { Db } from '../db/index.js';
 import { env } from '../config/env.js';
 import { addressOf, record } from '../services/auditService.js';
 import { flexResolveWithClaude } from '../integrations/flexResolver.js';
-import { describeQuery, sheetFieldsFrom } from '../services/flexService.js';
+import { describeQuery, loadedTypesFrom, sheetFieldsFrom } from '../services/flexService.js';
 import { loadLibrary } from '../services/libraryService.js';
 
 const askSchema = z.object({ description: z.string().trim().min(3).max(4000) });
@@ -35,8 +35,11 @@ export function queryRoutes(db: Db): Router {
     const started = Date.now();
     // The load sheets are a second opinion on what a type's fields are: the
     // query library only knows the ones WOSG have queried.
-    const sheetFields = sheetFieldsFrom((await loadLibrary(db)).catalogue);
-    const result = await describeQuery(parsed.data.description, flexResolveWithClaude, undefined, sheetFields);
+    const { catalogue } = await loadLibrary(db);
+    const result = await describeQuery(parsed.data.description, flexResolveWithClaude, undefined, {
+      sheetFields: sheetFieldsFrom(catalogue),
+      loaded: loadedTypesFrom(catalogue),
+    });
     console.log(`query written in ${Date.now() - started}ms: ${result.name}`);
     if (req.user) {
       void record(db, {

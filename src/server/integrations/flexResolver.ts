@@ -116,13 +116,39 @@ Work from the catalogue you are given, which is read out of the queries this tea
 - The sites, their order-number prefixes and the click-and-collect rule are given below. Use them: "UK orders" means the UK sites' prefixes or their base stores, and "direct orders, no click and collects" means order codes that do not begin with S. Never invent a prefix that is not listed.
 - Ask a clarifying question only when you genuinely cannot answer - the request needs a subselect, a CASE or a UNION, which this shape does not carry - or when two readings would return different rows. Counting and grouping are not a reason to ask: the shape carries them.`;
 
-export function catalogueForPrompt(library: FlexLibrary, limit = 40): string {
+/** A type the load sheets load, and the fields they load on it. */
+export interface LoadedType {
+  type: string;
+  fields: string[];
+}
+
+/**
+ * Everything the libraries have, not the first forty of each.
+ *
+ * It was cut at forty types and forty joins, which left out a third of the
+ * types they query and most of the joins - and the ones left out are exactly
+ * the ones a person would not remember how to write. The text is cached, so
+ * its length is paid for once.
+ */
+export function catalogueForPrompt(library: FlexLibrary, loaded: LoadedType[] = []): string {
   const lines: string[] = [sitesForPrompt(), '', catalogsForPrompt(), '', 'TYPES AND THE FIELDS THEY HAVE QUERIED', ''];
-  for (const type of library.types.slice(0, limit)) {
+  for (const type of library.types) {
     lines.push(`${type.type} (${type.uses} queries): ${type.fields.join(', ')}`);
   }
+
+  // What their load sheets load is known to exist too, and is most of what
+  // there is to know about a product: twelve fields queried, sixty-odd loaded.
+  const queried = new Map(library.types.map((t) => [t.type.toLowerCase(), new Set(t.fields.map((f) => f.toLowerCase()))]));
+  const more = loaded
+    .map((t) => ({ type: t.type, fields: t.fields.filter((f) => !queried.get(t.type.toLowerCase())?.has(f.toLowerCase())) }))
+    .filter((t) => t.fields.length > 0);
+  if (more.length > 0) {
+    lines.push('', 'FIELDS THEIR LOAD SHEETS LOAD, WHICH NO SAVED QUERY NAMES (they exist, spelled like this)', '');
+    for (const type of more) lines.push(`${type.type}: ${type.fields.join(', ')}`);
+  }
+
   lines.push('', 'JOINS THEY HAVE WRITTEN', '');
-  for (const join of library.joins.slice(0, 40)) lines.push(`${join.from} to ${join.to}: ON ${join.on}`);
+  for (const join of library.joins) lines.push(`${join.from} to ${join.to}: ON ${join.on}`);
   if (library.notes.length > 0) {
     lines.push('', 'PKS THEY HAVE WRITTEN DOWN THE MEANING OF (do not put these in a query)', '');
     lines.push(...library.notes);
@@ -134,11 +160,13 @@ export interface FlexResolverInput {
   description: string;
   library: FlexLibrary;
   today: string;
+  /** What the load sheets know, to go in the catalogue beside what the queries know. */
+  loaded?: LoadedType[];
 }
 
 export type FlexResolver = (input: FlexResolverInput) => Promise<{ resolution: FlexResolution }>;
 
-export const flexResolveWithClaude: FlexResolver = async ({ description, library, today }) => {
+export const flexResolveWithClaude: FlexResolver = async ({ description, library, today, loaded }) => {
   const response = await claude().messages.parse({
     model: 'claude-opus-5',
     // A query specification is a few hundred tokens. The headroom here is
@@ -150,7 +178,7 @@ export const flexResolveWithClaude: FlexResolver = async ({ description, library
       { type: 'text' as const, text: SYSTEM },
       {
         type: 'text' as const,
-        text: `Here is everything the app knows about querying, read out of the team's own queries.\n\n${catalogueForPrompt(library)}`,
+        text: `Here is everything the app knows about querying, read out of the team's own queries and load sheets.\n\n${catalogueForPrompt(library, loaded)}`,
         cache_control: { type: 'ephemeral' as const },
       },
     ],

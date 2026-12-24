@@ -912,3 +912,36 @@ And a condition with nothing in it is said: `IN ()` is refused, because the
 console will not run it, and a comparison with an empty value warns. Their own
 saved queries leave gaps of that kind to paste a list into, so the gap is
 legitimate; passing it without a word was not.
+
+## What the model is shown about joins was mostly mislabelled
+
+The query writer copies its joins from a list parsed out of Dale's saved
+queries. Measured, that list was wrong in three ways.
+
+**Every join was filed under the query's first type.** Most of their order
+reports start `FROM { ORDERENTRY AS OE` and join everything else to the order,
+so `JOIN ORDERSTATUS AS OS ON {O:STATUS}={OS:PK}` went down as "ORDERENTRY to
+ORDERSTATUS". Of 106 entries, 58 named a pair the condition was not about. A
+join is now named from its own condition, and one whose condition says nothing
+about what it joins to is left out rather than guessed.
+
+**A type was anything followed by AS.** `END AS total` in a select list made
+END a type, twice. Types are read only from inside `FROM { }`, where they are
+declared.
+
+**The list was cut at forty**, of each: forty of fifty-nine types, forty of the
+joins. What was left out is what nobody remembers how to write. All of it is
+shown now; the text is cached, so the length is paid for once.
+
+Keyed by pair alone, the corrected list lost something the wrong one had kept
+by accident: an order joins an address two ways, delivery and payment, and
+they had survived only because they were filed under different first types. A
+join is therefore the pair and what its condition is about, with aliases read
+as the types they stand for. That gives 83 joins over 57 types.
+
+The model is also shown the fields the load sheets load, for the reason the
+checks are: twelve Product fields have been queried and sixty-two are known.
+
+Not established: none of this has been tried against the model. There is no
+key in the environment it was written in, so what is tested is what the model
+is given, not what it then writes.

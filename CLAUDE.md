@@ -160,6 +160,13 @@ checking, and hides none of the result.
   And a long number is a PK only where the field could hold one - never by its
   length, since their product codes run to twelve digits.
 
+- **In a saved query, a type is declared inside `FROM { }` and a join is about
+  what its condition names.** `flexLibrary.ts` reads both that way. Looking for
+  `X AS y` anywhere made a type of every `END AS total`, and filing each join
+  under the query's first type named more than half of them for the wrong
+  pair - in the list the model copies its joins from. Two types joined two
+  ways (an order's delivery and payment address) are two joins.
+
 - **An export's query is half of what the export does.** It finds the rows; the
   column list decides what of each row is written. Never put a `$macro` inside
   a query: ImpEx substitutes macros everywhere in the file, so `$catalogVersion`
