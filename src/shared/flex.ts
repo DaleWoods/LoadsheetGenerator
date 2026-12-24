@@ -11,8 +11,9 @@
  * `docs/wosg-flexisearch-queries.md` rather than designed from the
  * FlexibleSearch grammar: select with labels (43 of them), joins (32), where
  * (32), order by (11) and distinct (10) cover almost all of their work.
- * Counting and grouping were added when they were asked for. Subselects, CASE
- * and UNION are the tail, and a request that needs one is answered with a
+ * Counting and grouping were added when they were asked for, and alternatives
+ * (OR) when their own queries were counted and six needed one. Subselects,
+ * CASE and UNION are the tail, and a request that needs one is answered with a
  * question rather than a query that does not do it.
  */
 
@@ -34,6 +35,14 @@ export interface Condition extends FieldRef {
    * Set instead of `value`.
    */
   column?: FieldRef;
+  /**
+   * Conditions that share a label are alternatives: written together in
+   * brackets and ORed, where everything else is ANDed. A label rather than a
+   * list inside a list, so what the model returns stays one flat row of
+   * conditions - every check that walks them sees an alternative like any
+   * other, and the label itself is never written into the query.
+   */
+  either?: string;
 }
 
 export type Aggregate = 'count' | 'sum' | 'avg' | 'min' | 'max';
@@ -70,7 +79,7 @@ export interface FlexQuery {
   from: { type: string; alias: string };
   joins?: Join[];
   select: SelectColumn[];
-  /** ANDed together, as all of theirs are. */
+  /** ANDed together, except that conditions sharing an `either` label are alternatives. */
   where?: Condition[];
   /** The columns the aggregates are grouped by. */
   groupBy?: FieldRef[];
@@ -109,6 +118,39 @@ function condition(c: Condition): string {
       return `${left} ${ops[c.op]} ${right}`;
     }
   }
+}
+
+/**
+ * A row of conditions as text: ANDed, except that those sharing an `either`
+ * label are alternatives, bracketed and ORed where the first of them stands.
+ *
+ * Always bracketed. `a AND b OR c` is read as `(a AND b) OR c`, and that is
+ * how two of the team's own saved reports - cancellations by reason, orders
+ * for two US stores - came to return every row for the second alternative
+ * whatever the dates said.
+ */
+function conditions(list: Condition[]): string {
+  const parts: string[] = [];
+  const groups = new Map<string, { at: number; alternatives: string[] }>();
+  for (const item of list) {
+    const label = item.either?.trim().toLowerCase();
+    if (!label) {
+      parts.push(condition(item));
+      continue;
+    }
+    let group = groups.get(label);
+    if (!group) {
+      group = { at: parts.length, alternatives: [] };
+      groups.set(label, group);
+      parts.push('');
+    }
+    group.alternatives.push(condition(item));
+  }
+  for (const { at, alternatives } of groups.values()) {
+    // One alternative is not a choice, and takes no brackets.
+    parts[at] = alternatives.length === 1 ? alternatives[0]! : `(${alternatives.join(' OR ')})`;
+  }
+  return parts.join(' AND ');
 }
 
 /**
@@ -158,7 +200,7 @@ export function formatFlexQuery(query: FlexQuery): string {
 
   const joins = (query.joins ?? [])
     .map((join) => {
-      const on = join.on.map(condition).join(' AND ');
+      const on = conditions(join.on);
       return ` ${join.left ? 'LEFT JOIN' : 'JOIN'} ${join.type} AS ${join.alias} ON ${on}`;
     })
     .join('');
@@ -167,7 +209,7 @@ export function formatFlexQuery(query: FlexQuery): string {
     `SELECT ${query.distinct ? 'DISTINCT ' : ''}${select}`,
     `FROM {${query.from.type} AS ${query.from.alias}${joins}}`,
   ];
-  if (query.where && query.where.length > 0) parts.push(`WHERE ${query.where.map(condition).join(' AND ')}`);
+  if (query.where && query.where.length > 0) parts.push(`WHERE ${conditions(query.where)}`);
   if (query.groupBy && query.groupBy.length > 0) {
     parts.push(`GROUP BY ${query.groupBy.map(ref).join(', ')}`);
   }

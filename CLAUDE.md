@@ -158,7 +158,10 @@ checking, and hides none of the result.
   "Known" there means queried *or* loaded: the load sheets know five times the
   fields on Product that the saved queries do, so both libraries are asked.
   And a long number is a PK only where the field could hold one - never by its
-  length, since their product codes run to twelve digits.
+  length, since their product codes run to twelve digits. "This or that" is a
+  label on a condition (`either`), not a list inside a list: what the model is
+  asked for stays one flat row, which keeps its schema small, and the label is
+  never written into the query. Keep any addition to that schema as flat.
 
 - **In a saved query, a type is declared inside `FROM { }` and a join is about
   what its condition names.** `flexLibrary.ts` reads both that way. Looking for

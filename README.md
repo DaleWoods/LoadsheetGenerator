@@ -94,8 +94,9 @@ fields, joins, conditions - which is checked against a catalogue parsed from
 `docs/wosg-flexisearch-queries.md`, and against the fields the load sheets know,
 before any SQL is written.
 
-It handles counts and grouping - "how many orders per store last week" - as well
-as ordinary selects, joins and conditions. Subselects, CASE and UNION are out of
+It handles counts and grouping - "how many orders per store last week" - and
+alternatives ("this or that", always written in brackets) as well as ordinary
+selects, joins and conditions. Subselects, CASE and UNION are out of
 scope and it says so rather than half-answering.
 
 It only reads, so the checks are lighter than a load sheet's: an unknown field

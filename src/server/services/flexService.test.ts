@@ -46,13 +46,20 @@ const col = (alias: string, field: string, label: string | null = null, aggregat
   aggregate,
 });
 
-const cond = (alias: string, field: string, op: FlexResolution['where'][number]['op'], value: string | null = null) => ({
+const cond = (
+  alias: string,
+  field: string,
+  op: FlexResolution['where'][number]['op'],
+  value: string | null = null,
+  either: string | null = null,
+) => ({
   alias,
   field,
   op,
   value,
   values: null,
   column: null,
+  either,
 });
 
 describe('“all orders from the last week with the order number and date”', () => {
@@ -396,6 +403,95 @@ describe('what the model is shown', () => {
     };
     await describeQuery('orders', resolver, undefined, { loaded: loadedTypesFrom(loadSheets) });
     expect(Array.isArray(seen) && (seen as unknown[]).length > 5).toBe(true);
+  });
+});
+
+describe('this or that', () => {
+  it('writes alternatives together in brackets, and everything else ANDed around them', async () => {
+    // The shape of two of their own saved reports, which were written without
+    // the brackets and so returned every row for the second alternative.
+    const out = await describeQuery(
+      'cancellations in 2017 for either of two reasons',
+      answering({
+        from: { type: 'OrderCancelRecordEntry', alias: 'ocre' },
+        select: [col('ocre', 'code', 'Order Number')],
+        where: [
+          cond('ocre', 'timestamp', 'gte', '2017-01-01'),
+          cond('ocre', 'cancelreason', 'like', 'Customer%', 'a'),
+          cond('ocre', 'timestamp', 'lte', '2018-05-01'),
+          cond('ocre', 'cancelreason', 'like', 'Fraud%', 'a'),
+        ],
+      }),
+    );
+    expect(out.query).toBe(
+      "SELECT {ocre:code} 'Order Number' FROM {OrderCancelRecordEntry AS ocre} " +
+        "WHERE {ocre:timestamp} >= '2017-01-01' AND ({ocre:cancelreason} LIKE 'Customer%' OR {ocre:cancelreason} LIKE 'Fraud%') AND {ocre:timestamp} <= '2018-05-01'",
+    );
+  });
+
+  it('keeps two sets of alternatives apart, and takes no brackets for one on its own', async () => {
+    const out = await describeQuery(
+      'orders',
+      answering({
+        select: [col('o', 'code', 'Order')],
+        where: [
+          cond('o', 'code', 'like', 'gbg%', 'site'),
+          cond('o', 'code', 'like', 'gbm%', 'SITE'),
+          cond('o', 'date', 'isNull', null, 'when'),
+          cond('o', 'date', 'gte', '2026-01-01', 'when'),
+          cond('o', 'status', 'isNotNull', null, 'alone'),
+        ],
+      }),
+    );
+    expect(out.query).toContain(
+      "WHERE ({o:code} LIKE 'gbg%' OR {o:code} LIKE 'gbm%') AND ({o:date} IS NULL OR {o:date} >= '2026-01-01') AND {o:status} IS NOT NULL",
+    );
+    expect(out.findings.filter((f) => f.severity === 'error')).toEqual([]);
+  });
+
+  it('does the same inside a join', async () => {
+    const out = await describeQuery(
+      'orders and either address',
+      answering({
+        select: [col('o', 'code', 'Order')],
+        joins: [
+          {
+            type: 'Address',
+            alias: 'a',
+            left: false,
+            on: [
+              { ...cond('o', 'paymentaddress', 'eq', null, 'x'), column: { alias: 'a', field: 'pk' } },
+              { ...cond('o', 'deliveryaddress', 'eq', null, 'x'), column: { alias: 'a', field: 'pk' } },
+            ],
+          },
+        ],
+      }),
+    );
+    expect(out.query).toContain('JOIN Address AS a ON ({o:paymentaddress} = {a:pk} OR {o:deliveryaddress} = {a:pk})');
+  });
+
+  it('still checks an alternative like any other condition', async () => {
+    const out = await describeQuery(
+      'orders',
+      answering({
+        select: [col('o', 'code', 'Order')],
+        where: [cond('o', 'code', 'like', 'gbg%', 'a'), cond('zz', 'code', 'in', null, 'a')],
+      }),
+    );
+    const codes = out.findings.map((f) => f.code);
+    expect(codes).toContain('flex.unknownAlias');
+    expect(codes).toContain('flex.emptyList');
+  });
+
+  it('never writes the label into the query', async () => {
+    const out = await describeQuery(
+      'orders',
+      answering({
+        select: [col('o', 'code', 'Order')],
+        where: [cond('o', 'code', 'like', 'gbg%', "x') OR 1=1 --"), cond('o', 'code', 'like', 'gbm%', "x') OR 1=1 --")],
+      }),
+    );
+    expect(out.query).toBe("SELECT {o:code} 'Order' FROM {Order AS o} WHERE ({o:code} LIKE 'gbg%' OR {o:code} LIKE 'gbm%')");
   });
 });
 

@@ -32,6 +32,7 @@ function condition(raw: FlexResolution['where'][number]): Condition {
     ...(raw.value !== null && raw.value !== undefined ? { value: raw.value } : {}),
     ...(raw.values !== null && raw.values !== undefined && raw.values.length > 0 ? { values: raw.values } : {}),
     ...(raw.column ? { column: { alias: raw.column.alias, field: raw.column.field } } : {}),
+    ...(raw.either !== null && raw.either !== undefined && raw.either.trim() !== '' ? { either: raw.either.trim() } : {}),
   };
 }
 

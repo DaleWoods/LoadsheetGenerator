@@ -945,3 +945,36 @@ checks are: twelve Product fields have been queried and sixty-two are known.
 Not established: none of this has been tried against the model. There is no
 key in the environment it was written in, so what is tested is what the model
 is given, not what it then writes.
+
+## "This or that", as a label rather than a list inside a list
+
+The query writer could only AND its conditions. Counting Dale's saved queries
+showed six that use OR, and more usefully showed what happens without care:
+two of them mix AND and OR with no brackets - cancellations between two dates
+for either of two reasons, and orders between two dates for either of two US
+stores - and so return every row for the second alternative whatever the dates
+say. So alternatives are supported, and they are always bracketed.
+
+**How the model says it.** Each condition can carry a label, `either`.
+Conditions sharing a label are alternatives, written together in brackets and
+ORed; everything else is ANDed around them. The obvious shape - a list of
+alternatives inside a condition - was not used, for three reasons. What the
+model returns is held to a schema the API compiles, and it refuses one that
+compiles too large without saying where the line is; a label adds one field
+where a nested list would have added an object and three more optional fields
+in two places. A flat row means every existing check walks an alternative like
+any other condition, with nothing new to forget. And the API's own guidance for
+anything tree-shaped is a flat list in which each item names its group.
+
+The label is used only to group. It is never written into the query, so there
+is nothing in it to escape.
+
+Where the alternatives are values of one field - Mayors or Watches Of
+Switzerland US - the prompt asks for a single IN instead, which the
+specification already carried and which reads more plainly.
+
+**Not established.** This changes the schema the model is held to, and there is
+no key in the environment it was written in. The schema was checked against the
+API's published rules and grew by one field, but the first real request after
+it deploys is the test. If the Queries tab answers every request with an error
+about the schema, this commit is the one to revert.

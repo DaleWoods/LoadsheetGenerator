@@ -31,6 +31,12 @@ const condition = fieldRef.extend({
   value: z.string().nullable().describe('The value to compare against. Null for in, notIn, isNull and isNotNull.'),
   values: z.array(z.string()).nullable().describe('The list, for in and notIn. Null otherwise.'),
   column: fieldRef.nullable().describe('Set instead of value to compare against another column, as a join does.'),
+  either: z
+    .string()
+    .nullable()
+    .describe(
+      'Null for a condition that must hold. To say "this or that", give each alternative the same short label here, such as "a": conditions sharing a label are written together in brackets and ORed, and everything else is ANDed. A second set of alternatives takes a second label.',
+    ),
 });
 
 export const flexResolutionSchema = z.object({
@@ -67,7 +73,11 @@ export const flexResolutionSchema = z.object({
       }),
     )
     .describe('The columns to return, in order. For an export, exactly one: the PK of the type in from.'),
-  where: z.array(condition).describe('Conditions, ANDed together. Empty when the query returns everything.'),
+  where: z
+    .array(condition)
+    .describe(
+      'Conditions. ANDed together, except that conditions sharing an "either" label are alternatives to each other. Empty when the query returns everything.',
+    ),
   groupBy: z
     .array(fieldRef)
     .describe(
@@ -110,6 +120,7 @@ Work from the catalogue you are given, which is read out of the queries this tea
 - Copy a join condition from the catalogue's join list when there is one for that pair. They have already worked out how these types connect.
 - A reporting query selects the columns somebody wants to read, each with a plain-English label. An export query selects exactly one column - the PK of the type in from - because it feeds exportItemsFlexibleSearch, and selecting anything else makes an export that runs and writes nothing.
 - Set distinct when a join would otherwise repeat a row.
+- "This or that" is a set of alternatives: give each of them the same either label and they are written together in brackets, ORed, with everything else ANDed around them. When the alternatives are values of one field - Mayors or Watches Of Switzerland US - use one in condition instead, which says the same thing more plainly.
 - "How many", "count of", "per store", "by fascia" means an aggregate. Set aggregate on the counted column and put every other selected column in groupBy - a column selected beside a count but not grouped by makes the count come out per row, which reads like an answer and is not one. "Stores with more than 10 orders" is a having.
 - Dates are written as literal timestamps, 'YYYY-MM-DD HH:MM:SS'. Resolve a relative range yourself against the date you are given, and say in notes what range you used.
 - Never match on a PK. The catalogue lists a few they use, but a PK is a different row in every environment, so a query carrying one returns nothing when it is run somewhere else. Match on the code or the name instead, joining EnumerationValue where the field is an enum.
