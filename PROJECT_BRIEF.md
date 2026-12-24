@@ -78,7 +78,7 @@ values are all visible and editable. Any field the app cannot find in its
 reference library still works, but it is flagged on screen, flagged in the
 script, and the download waits for you to confirm you meant it.
 
-**5. It checks its own work.** **48 distinct checks** run before anything is
+**5. It checks its own work.** **50 distinct checks** run before anything is
 handed over — column order against the spreadsheet, the offset rule, declared
 catalogues and languages, duplicate columns, rows that are only part-filled,
 query structure, and the specific traps that made the real export fail silently.
@@ -159,9 +159,9 @@ what separates this from a generic code generator:
 | Scripts kept in the app as working reference | **107** |
 | Saved queries read for the query writer | **96** |
 | Distinct column expressions the app recognises | **209** |
-| Automatic checks run before any download | **48** |
+| Automatic checks run before any download | **50** |
 | Kinds of action recorded in the audit trail | **13** |
-| Automated tests, all passing | **253** in **22** files |
+| Automated tests, all passing | **260** in **22** files |
 | Lines of code | **~14,000** |
 | Manual steps to produce a checked load sheet | **1** (describe it) |
 | Files the app uploads to SAP Commerce on its own | **0**, by design |
@@ -179,7 +179,7 @@ which lines to change and which must not be touched; build the spreadsheet so
 its columns line up with the script; submit it; and — if it silently did
 nothing — work out why from a screen with no error on it. The app removes the
 search for an example, the column-alignment work, and the convention details
-that cause the silent failures, and it replaces the last step with 48 checks
+that cause the silent failures, and it replaces the last step with 50 checks
 that run before the file leaves the building. The saving is real and it is
 concentrated in the failure case, which is the expensive one.
 
@@ -204,7 +204,7 @@ concentrated in the failure case, which is the expensive one.
 ## Current status
 
 Working and deployed. Six tabs — Build one, Write a query, Repository, History,
-and, for administrators, Accounts and Audit. 253 automated tests pass and both
+and, for administrators, Accounts and Audit. 260 automated tests pass and both
 halves of the application build cleanly. The next two steps are to run one
 generated sheet through the admin console end to end, and to load the full field
 list.

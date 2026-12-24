@@ -66,8 +66,13 @@ describe("the query written the way WOSG write one", () => {
     );
     expect(withPk.findings.find((f) => f.code === 'export.pkInQuery')).toMatchObject({ severity: 'warning' });
 
-    // An eight-digit SKU is not a PK and must not be treated as one.
-    const withSku = generateLoadSheet(spec({ kind: 'skuList', codes: ['17331268', '17331097'] }), context, at);
+    // A SKU is not a PK and must not be treated as one - and theirs run to
+    // twelve digits, which going by length alone took for one.
+    const withSku = generateLoadSheet(
+      spec({ kind: 'skuList', codes: ['17331268', '17331097', '408100178490'] }),
+      context,
+      at,
+    );
     expect(withSku.findings.find((f) => f.code === 'export.pkInQuery')).toBeUndefined();
   });
 

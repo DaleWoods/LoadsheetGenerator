@@ -126,10 +126,15 @@ export function validate(input: ValidationInput): Finding[] {
        * failing. Name things by what they are instead, the way the catalog
        * restriction names masterProductCatalog and Staged.
        *
-       * Twelve digits, because their PKs are thirteen and a SKU is eight, so
-       * this cannot fire on a real product code.
+       * Only where the rows are picked on some other attribute. A list or a
+       * pattern of codes is matched against `code`, which is never a PK - and
+       * their product codes run to twelve digits, so a list of them used to
+       * set this off.
        */
-      const pk = /(?<![.\d])\d{12,}(?![.\d])/.exec(queryLine)?.[0];
+      const pk =
+        input.resolved.export.kind === 'attributeWildcard'
+          ? /(?<![.\d])\d{12,}(?![.\d])/.exec(queryLine)?.[0]
+          : undefined;
       if (pk) {
         add({
           severity: 'warning',

@@ -155,6 +155,10 @@ checking, and hides none of the result.
   tighten that into a load sheet's confirmation gate - but do not remove the
   warning either, because a query that returns plausible wrong rows is how a
   bad load sheet gets built from its output. `flexValidate.ts` holds the line.
+  "Known" there means queried *or* loaded: the load sheets know five times the
+  fields on Product that the saved queries do, so both libraries are asked.
+  And a long number is a PK only where the field could hold one - never by its
+  length, since their product codes run to twelve digits.
 
 - **An export's query is half of what the export does.** It finds the rows; the
   column list decides what of each row is written. Never put a `$macro` inside

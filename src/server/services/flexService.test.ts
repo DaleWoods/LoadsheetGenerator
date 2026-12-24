@@ -6,8 +6,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { describeQuery } from './flexService.js';
+import { describeQuery, sheetFieldsFrom } from './flexService.js';
 import type { FlexResolution, FlexResolver } from '../integrations/flexResolver.js';
+import { buildCatalogue } from '../domain/catalogue.js';
+import { normaliseSeed } from '../library/seedTemplates.js';
+import { readSeedFile } from '../library/seedLibrary.js';
+
+/** What the load sheets know about each type's fields, from the seeded library. */
+const sheetFields = sheetFieldsFrom(buildCatalogue(normaliseSeed(readSeedFile())));
 
 function answering(resolution: Partial<FlexResolution>): FlexResolver {
   return async () => ({
@@ -263,5 +269,98 @@ describe('the checks between the model and the console', () => {
     );
     expect(out.query).toBe('');
     expect(out.clarification).toContain('subselect');
+  });
+});
+
+describe('what the load sheets know, offered to the query checks', () => {
+  const product = { from: { type: 'Product', alias: 'p' } };
+  const codes = (out: { findings: { code: string }[] }): string[] => out.findings.map((f) => f.code);
+
+  it('does not take a product code for a PK, however long it is', async () => {
+    // Out of Dale's own stock query: twelve-digit codes beside the eight-digit
+    // ones. Going by length alone called these PKs.
+    const out = await describeQuery(
+      'stock for these',
+      answering({
+        ...product,
+        select: [col('p', 'code', 'SKU')],
+        where: [{ ...cond('p', 'code', 'in'), values: ['12010639', '408100178490', '408100180490'] }],
+      }),
+    );
+    expect(codes(out)).not.toContain('flex.pkValue');
+  });
+
+  it('nor a long number in a field the load sheets know as a plain value', async () => {
+    const ask = (fields?: typeof sheetFields) =>
+      describeQuery(
+        'the product with this EAN',
+        answering({ ...product, select: [col('p', 'code', 'SKU')], where: [cond('p', 'EAN', 'eq', '5012345678900')] }),
+        undefined,
+        fields,
+      );
+    expect(codes(await ask(sheetFields))).not.toContain('flex.pkValue');
+    // Without that second opinion there is only the number to go on.
+    expect(codes(await ask())).toContain('flex.pkValue');
+  });
+
+  it('still warns when the field points at another record', async () => {
+    const out = await describeQuery(
+      'approved products',
+      answering({ ...product, select: [col('p', 'code', 'SKU')], where: [cond('p', 'approvalstatus', 'eq', '8796100493403')] }),
+      undefined,
+      sheetFields,
+    );
+    expect(codes(out)).toContain('flex.pkValue');
+  });
+
+  it('knows a field WOSG load but have never queried', async () => {
+    const ask = (fields?: typeof sheetFields) =>
+      describeQuery(
+        'products restricted for click and collect',
+        answering({
+          ...product,
+          select: [col('p', 'code', 'SKU')],
+          where: [cond('p', 'clickAndCollectRestricted', 'eq', 'true')],
+        }),
+        undefined,
+        fields,
+      );
+    expect(codes(await ask(sheetFields))).not.toContain('flex.unknownField');
+    expect(codes(await ask())).toContain('flex.unknownField');
+  });
+
+  it('knows a type they load but have never queried, and a field named with its language', async () => {
+    const facets = await describeQuery(
+      'facet types',
+      answering({ from: { type: 'ProductFacetType', alias: 'pft' }, select: [col('pft', 'name[en]', 'Name')] }),
+      undefined,
+      sheetFields,
+    );
+    expect(codes(facets)).toEqual([]);
+    expect(facets.query).toBe("SELECT {pft:name[en]} 'Name' FROM {ProductFacetType AS pft}");
+  });
+});
+
+describe('a condition with nothing to compare against', () => {
+  it('refuses an IN with nothing in its list, which the console will not run', async () => {
+    const out = await describeQuery(
+      'these orders',
+      answering({ select: [col('o', 'code', 'Order')], where: [cond('o', 'code', 'in')] }),
+    );
+    expect(out.findings.find((f) => f.code === 'flex.emptyList')).toMatchObject({ severity: 'error' });
+  });
+
+  it('warns on a comparison with nothing, and leaves IS NULL alone', async () => {
+    const out = await describeQuery(
+      'orders since',
+      answering({
+        select: [col('o', 'code', 'Order')],
+        where: [cond('o', 'date', 'gte', ''), cond('o', 'code', 'isNotNull')],
+      }),
+    );
+    const empty = out.findings.filter((f) => f.code === 'flex.emptyValue');
+    expect(empty).toHaveLength(1);
+    expect(empty[0]).toMatchObject({ severity: 'warning' });
+    expect(empty[0]!.message).toContain('{o:date}');
   });
 });

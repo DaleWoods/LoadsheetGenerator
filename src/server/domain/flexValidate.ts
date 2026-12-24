@@ -21,6 +21,23 @@ export interface FlexFinding {
   message: string;
 }
 
+/**
+ * A second opinion on a type's fields, from the load sheets.
+ *
+ * The query library only knows what WOSG have queried - twelve fields on
+ * Product - while their load sheets load sixty-two. Without this, a field the
+ * app itself writes load sheets for was "not one WOSG have used", and three of
+ * the types it writes load sheets for were not types at all. Asked by type,
+ * keyed by the field in lower case; `reference` says the field points at
+ * another record rather than holding a value of its own.
+ */
+export type SheetFields = (type: string) => Map<string, { reference: boolean }> | undefined;
+
+/** A field as a name alone: `name[en]` is the field `name`, in English. */
+function bare(field: string): string {
+  return field.replace(/\[[^\]]*\]$/, '').toLowerCase();
+}
+
 /** Edit distance, for "did you mean" rather than a silent substitution. */
 function distance(a: string, b: string): number {
   const rows = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array<number>(b.length).fill(0)]);
@@ -47,7 +64,7 @@ function closest(name: string, candidates: string[]): string[] {
     .map((x) => x.candidate);
 }
 
-export function validateFlexQuery(query: FlexQuery, library: FlexLibrary): FlexFinding[] {
+export function validateFlexQuery(query: FlexQuery, library: FlexLibrary, sheetFields?: SheetFields): FlexFinding[] {
   const findings: FlexFinding[] = [];
   const add = (f: FlexFinding): void => {
     findings.push(f);
@@ -91,29 +108,31 @@ export function validateFlexQuery(query: FlexQuery, library: FlexLibrary): FlexF
 
   for (const { alias, type } of declared) {
     const known = library.types.find((t) => t.type.toLowerCase() === type.toLowerCase());
-    if (!known) {
+    const loaded = sheetFields?.(type);
+    if (!known && !loaded) {
       const near = closest(type, typeNames);
       add({
         severity: 'warning',
         code: 'flex.unknownType',
         message:
-          `${type} is not a type WOSG have queried before, so the app cannot check the fields on it.` +
+          `${type} is not a type WOSG have queried or loaded before, so the app cannot check the fields on it.` +
           (near.length > 0 ? ` Did you mean ${near.join(' or ')}?` : ''),
       });
       continue;
     }
-    const fields = new Set(known.fields.map((f) => f.toLowerCase()));
+    const queried = known?.fields ?? [];
+    const fields = new Set([...queried.map((f) => f.toLowerCase()), ...(loaded?.keys() ?? [])]);
     for (const ref of fieldRefsOf(query)) {
       if (ref.alias.toLowerCase() !== alias.toLowerCase()) continue;
       // `pk` is on every item and is often not named in their queries.
-      if (ref.field.toLowerCase() === 'pk') continue;
-      if (fields.has(ref.field.toLowerCase())) continue;
-      const near = closest(ref.field, known.fields);
+      if (bare(ref.field) === 'pk') continue;
+      if (fields.has(bare(ref.field))) continue;
+      const near = closest(ref.field, queried);
       add({
         severity: 'warning',
         code: 'flex.unknownField',
         message:
-          `${type} has no field "${ref.field}" in any query WOSG have run. It may still be right - the app only knows the fields they have used.` +
+          `${type} has no field "${ref.field}" in any query WOSG have run or any load sheet they have loaded. It may still be right - the app only knows the fields they have used.` +
           (near.length > 0 ? ` Did you mean ${near.join(' or ')}?` : ''),
       });
     }
@@ -137,7 +156,21 @@ export function validateFlexQuery(query: FlexQuery, library: FlexLibrary): FlexF
 
   // A PK identifies a different row in every environment. Their own console
   // queries are full of them; a query somebody is going to keep should not be.
-  for (const condition of [...(query.where ?? []), ...(query.joins ?? []).flatMap((j) => j.on)]) {
+  //
+  // Judged by the field as well as the number. A long run of digits matched
+  // against `code` is a product code - theirs run to twelve digits - and
+  // against a field the load sheets know as a plain value it is an EAN or the
+  // like. This used to go by length alone, on the belief that a SKU is eight
+  // digits, and called the codes in Dale's own stock query PKs.
+  const holdsItsOwnValue = (alias: string, field: string): boolean => {
+    if (bare(field) === 'code') return true;
+    const type = byAlias.get(alias.toLowerCase());
+    const known = type ? sheetFields?.(type)?.get(bare(field)) : undefined;
+    return known !== undefined && !known.reference;
+  };
+  const conditions = [...(query.where ?? []), ...(query.joins ?? []).flatMap((j) => j.on)];
+  for (const condition of conditions) {
+    if (holdsItsOwnValue(condition.alias, condition.field)) continue;
     const values = [condition.value, ...(condition.values ?? [])].filter((v): v is string => v !== undefined);
     const pk = values.find((v) => /^\d{12,}$/.test(v.trim()));
     if (pk) {
@@ -146,6 +179,32 @@ export function validateFlexQuery(query: FlexQuery, library: FlexLibrary): FlexF
         code: 'flex.pkValue',
         message: `{${condition.alias}:${condition.field}} is matched against ${pk}, which looks like a PK. PKs differ between environments, so this query will return nothing on another one. Match on the value it stands for where you can.`,
       });
+    }
+  }
+
+  // A condition with nothing to compare against. The gap is usually where a
+  // list or a value was meant to be pasted in - their own saved queries leave
+  // `IN ('')` and `GBXXXXXXXX` for the same purpose - but `IN ()` is not a
+  // query the console will run, and a comparison with nothing returns a
+  // plausible-looking nothing.
+  for (const condition of conditions) {
+    const shown = `{${condition.alias}:${condition.field}}`;
+    if (condition.op === 'in' || condition.op === 'notIn') {
+      if ((condition.values ?? []).filter((v) => v.trim() !== '').length === 0) {
+        add({
+          severity: 'error',
+          code: 'flex.emptyList',
+          message: `${shown} ${condition.op === 'in' ? 'IN' : 'NOT IN'} has no values in its list, so the query will not run. Ask again with the values, or put them in before running it.`,
+        });
+      }
+    } else if (condition.op !== 'isNull' && condition.op !== 'isNotNull') {
+      if (!condition.column && (condition.value ?? '').trim() === '') {
+        add({
+          severity: 'warning',
+          code: 'flex.emptyValue',
+          message: `${shown} is compared with nothing. Put the value in before running it.`,
+        });
+      }
     }
   }
 

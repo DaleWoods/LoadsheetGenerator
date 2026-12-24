@@ -91,7 +91,8 @@ The **Write a query** tab turns "all orders from the last week with the order
 number and date" into FlexibleSearch. It works the same way as the
 natural-language load sheet mode: the model returns a specification - types,
 fields, joins, conditions - which is checked against a catalogue parsed from
-`docs/wosg-flexisearch-queries.md` before any SQL is written.
+`docs/wosg-flexisearch-queries.md`, and against the fields the load sheets know,
+before any SQL is written.
 
 It handles counts and grouping - "how many orders per store last week" - as well
 as ordinary selects, joins and conditions. Subselects, CASE and UNION are out of

@@ -8,7 +8,8 @@
 
 import { formatFlexQuery, type Condition, type FlexQuery } from '../../shared/flex.js';
 import { flexLibrary } from '../library/flexLibrary.js';
-import { validateFlexQuery, type FlexFinding } from '../domain/flexValidate.js';
+import { validateFlexQuery, type FlexFinding, type SheetFields } from '../domain/flexValidate.js';
+import type { Catalogue } from '../domain/catalogue.js';
 import type { FlexResolution, FlexResolver } from '../integrations/flexResolver.js';
 
 export interface FlexResult {
@@ -66,10 +67,37 @@ export function specFrom(resolution: FlexResolution): FlexQuery {
   };
 }
 
+/**
+ * What the load sheets know about a type's fields, in the form the checks ask
+ * for it. A field written with a qualifier - `syncToSite(uid)` - or as a list
+ * or a map points at other records; anything else holds its own value.
+ */
+export function sheetFieldsFrom(catalogue: Catalogue): SheetFields {
+  const byType = new Map<string, Map<string, { reference: boolean }>>();
+  return (type) => {
+    const key = type.toLowerCase();
+    const cached = byType.get(key);
+    if (cached) return cached;
+    const itemType = catalogue.itemTypes.find((candidate) => candidate.itemType.toLowerCase() === key)?.itemType;
+    if (!itemType) return undefined;
+    const fields = new Map<string, { reference: boolean }>();
+    for (const entry of catalogue.forItemType(itemType)) {
+      if (entry.kind !== 'attribute') continue;
+      const shape = entry.primary.shape.type;
+      fields.set(entry.attribute.toLowerCase(), {
+        reference: shape === 'reference' || shape === 'collection' || shape === 'map',
+      });
+    }
+    byType.set(key, fields);
+    return fields;
+  };
+}
+
 export async function describeQuery(
   description: string,
   resolve: FlexResolver,
   today = new Date().toISOString().slice(0, 10),
+  sheetFields?: SheetFields,
 ): Promise<FlexResult> {
   const library = flexLibrary();
   const { resolution } = await resolve({ description, library, today });
@@ -98,6 +126,6 @@ export async function describeQuery(
     summary: resolution.summary,
     notes: resolution.notes,
     ...(resolution.clarification ? { clarification: resolution.clarification } : {}),
-    findings: validateFlexQuery(spec, library),
+    findings: validateFlexQuery(spec, library, sheetFields),
   };
 }

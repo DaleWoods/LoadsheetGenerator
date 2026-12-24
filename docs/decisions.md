@@ -291,7 +291,9 @@ it returns nothing rather than failing: the worst shape a bug can take. The
 generator names things by what they are, the way the catalog restriction names
 `masterProductCatalog` and `Staged`, and `export.pkInQuery` warns when a
 twelve-digit number reaches a query. Twelve because their PKs are thirteen
-digits and a SKU is eight, so it cannot fire on a real product code.
+digits and a SKU is eight, so it cannot fire on a real product code. *(That last
+part was wrong - their codes run to twelve digits. See "A long number is not a
+PK by its length".)*
 
 **No filter the user did not ask for.** Several of their product queries
 restrict to approved products, and it would have been easy to read that as the
@@ -882,3 +884,31 @@ Not established: a type that does have a catalog version in SAP Commerce, but
 whose scripts here never mention it, would be exported across Staged and Online
 together. None of the thirteen types without one looks like that, but it is
 judged from their scripts, not from the type system.
+
+## A long number is not a PK by its length
+
+The warning that a query matches on a PK went by length: twelve digits or more.
+It rested on a belief written into this record - their PKs are thirteen digits
+and a SKU is eight - and the second half was never checked. Dale's own stock
+query lists codes like `408100178490` in `{p:code} in (...)`, so the app called
+his product codes PKs, on the Queries tab and in an export by a list of codes.
+
+It now goes by the field as well. A number matched against `code` is a code. A
+number matched against a field the load sheets know as a plain value is an EAN
+or the like. What is left - a field that points at another record, or one the
+app knows nothing about - still warns, which is where their real PKs are:
+`{p:approvalstatus} = 8796100493403`. In an export the check only applies when
+the rows are picked on some other attribute; a list or a pattern of codes is
+matched against `code` by construction.
+
+The same second opinion mends a quieter fault. "Known" on the Queries tab meant
+"WOSG have queried it", which is twelve fields on Product, while their load
+sheets load sixty-two - so a field the app itself writes load sheets for was
+reported as one they had never used, and three types it writes load sheets for
+were not types at all. Both libraries are asked now. A field written with its
+language, `name[en]`, is read as the field it is.
+
+And a condition with nothing in it is said: `IN ()` is refused, because the
+console will not run it, and a comparison with an empty value warns. Their own
+saved queries leave gaps of that kind to paste a list into, so the gap is
+legitimate; passing it without a word was not.
