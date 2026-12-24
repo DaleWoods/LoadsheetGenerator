@@ -174,6 +174,42 @@ describe('the three export patterns', () => {
   });
 });
 
+describe('an export of something that has no catalog version', () => {
+  const sheet = (itemType: string, fields: string[]) =>
+    generateLoadSheet(
+      composeSpec(
+        { name: `${itemType} export`, itemType, fields: fields.map((name) => ({ name })), export: { kind: 'skuWildcard', pattern: '%' } },
+        context,
+      ),
+      context,
+      at,
+    ).impex.content;
+
+  it('leaves the catalog version off a facet type, as their own export of one does', () => {
+    // Theirs: select {p.PK} from {ProductFacetType as p}, under a header with
+    // no $catalogVersion. A facet type has no such attribute to restrict on.
+    const content = sheet('ProductFacetType', ['name']);
+    expect(content).not.toContain('catalogversion');
+    expect(content).not.toContain('$catalogVersion');
+    expect(content).toContain("select {pft.pk} FROM {ProductFacetType as pft} where {pft.code} LIKE '%'");
+  });
+
+  it('leaves it off an order too', () => {
+    const content = sheet('Order', ['consignments']);
+    expect(content).not.toContain('catalogversion');
+    expect(content).toContain("select {o.pk} FROM {Order as o} where {o.code} LIKE '%'");
+  });
+
+  it('keeps it where the type has one', () => {
+    for (const itemType of ['Product', 'Category']) {
+      const field = catalogue.forItemType(itemType).find((entry) => entry.kind === 'attribute' && !entry.keyColumn)!;
+      const content = sheet(itemType, [field.attribute]);
+      expect(content, itemType).toContain('$catalogVersion');
+      expect(content, itemType).toMatch(/JOIN CatalogVersion AS cv ON \{\w+:catalogversion\} = \{cv\.pk\}/);
+    }
+  });
+});
+
 describe('an export that would pull the wrong rows', () => {
   it('refuses a list with nothing in it', () => {
     const out = exportSheet('Empty', ['akamaiRoundel'], { kind: 'skuList', codes: [] });

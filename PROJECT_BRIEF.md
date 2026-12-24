@@ -161,7 +161,7 @@ what separates this from a generic code generator:
 | Distinct column expressions the app recognises | **209** |
 | Automatic checks run before any download | **48** |
 | Kinds of action recorded in the audit trail | **13** |
-| Automated tests, all passing | **250** in **22** files |
+| Automated tests, all passing | **253** in **22** files |
 | Lines of code | **~14,000** |
 | Manual steps to produce a checked load sheet | **1** (describe it) |
 | Files the app uploads to SAP Commerce on its own | **0**, by design |
@@ -204,7 +204,7 @@ concentrated in the failure case, which is the expensive one.
 ## Current status
 
 Working and deployed. Six tabs — Build one, Write a query, Repository, History,
-and, for administrators, Accounts and Audit. 250 automated tests pass and both
+and, for administrators, Accounts and Audit. 253 automated tests pass and both
 halves of the application build cleanly. The next two steps are to run one
 generated sheet through the admin console end to end, and to load the full field
 list.

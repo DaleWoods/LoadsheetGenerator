@@ -860,3 +860,25 @@ columns, both come down to "this does not look like the other codes" - and
 that needs to be told what a WOSG code looks like. Dale's own stock query has
 twelve-digit codes beside the eight-digit ones, so "eight digits" would have
 been a guess. Asked, not assumed.
+
+## An export only restricts by catalog version where there is one
+
+Every export was given a `$catalogVersion` column and a query joined to
+`CatalogVersion` and `Catalog`, because that is what identifies a Product and
+what the export that failed in HAC had been missing. Applied to everything, it
+was wrong for most of the types the app offers: an export of orders asked for
+`{o:catalogversion}`, an attribute an Order does not have, in the header and
+again in the query.
+
+Whether a type has a catalog version is read from the library, like everything
+else: it does if any of WOSG's scripts for it names one. That is Product,
+VariantProduct, Category and Media. For the rest the export is what theirs is -
+`select {o.pk} from {Order as o}` under a header with no catalog version.
+
+Found by the same round trip as the fault before it. Their two facet exports
+now differ from the generated ones only in wording.
+
+Not established: a type that does have a catalog version in SAP Commerce, but
+whose scripts here never mention it, would be exported across Staged and Online
+together. None of the thirteen types without one looks like that, but it is
+judged from their scripts, not from the type system.

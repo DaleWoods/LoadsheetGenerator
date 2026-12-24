@@ -136,6 +136,29 @@ function trailingMacroColumns(
     .map((column) => ({ kind: 'macro' as const, name: column.name, modifiers: [] }));
 }
 
+/**
+ * Whether records of this type belong to a catalog version, judged the only
+ * way the app can: by whether any of WOSG's scripts for the type names one.
+ * Products, variants, categories and media do. Orders, the facet types and
+ * values and the special brand features do not, and their own exports of
+ * those are a plain `select {o.pk} from {Order as o}`.
+ */
+function carriesCatalogVersion(templates: LibraryTemplate[], itemType: string): boolean {
+  const wanted = itemType.toLowerCase();
+  return templates.some((template) =>
+    template.blocks.some(
+      (block) =>
+        block.itemType.toLowerCase() === wanted &&
+        block.columns.some(
+          (column) =>
+            /catalogversion/i.test(column.name) ||
+            (column.kind === 'macro' &&
+              /^\s*catalogversion\s*\(/i.test(template.macros[column.name.replace(/^\$/, '')] ?? '')),
+        ),
+    ),
+  );
+}
+
 function sameColumn(a: SpecColumn, b: SpecColumn): boolean {
   return a.kind === b.kind && a.name.toLowerCase() === b.name.toLowerCase();
 }
@@ -192,9 +215,15 @@ export function composeSpec(request: ComposeRequest, context: ComposeContext): L
    * with nothing to say. It also declares the macros, which is what gives the
    * query its catalog restriction; without it an export ran across every
    * catalog version at once.
+   *
+   * Only for a type that has a catalog version, though. Put on an Order or a
+   * facet type it names an attribute the type does not have, in the header
+   * and again in the query's joins, and the export fails on both.
    */
   const exportCatalogVersion: SpecColumn[] =
-    direction === 'export' && ![...key, ...middle, ...trailing].some((c) => /catalogversion/i.test(c.name))
+    direction === 'export' &&
+    carriesCatalogVersion(context.templates, request.itemType) &&
+    ![...key, ...middle, ...trailing].some((c) => /catalogversion/i.test(c.name))
       ? [{ kind: 'macro', name: '$catalogVersion', modifiers: [] }]
       : [];
   const columns = [...exportCatalogVersion, ...key, ...middle, ...trailing];

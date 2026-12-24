@@ -161,7 +161,9 @@ checking, and hides none of the result.
   a query: ImpEx substitutes macros everywhere in the file, so `$catalogVersion`
   would paste a column definition into the middle of the SQL. And an export
   header without `$catalogVersion` cannot identify a Product, which is a failure
-  that reports nothing.
+  that reports nothing. That goes for the types that have a catalog version -
+  the ones whose scripts in the library name one. An Order or a facet type has
+  no such attribute, so it gets neither the column nor the joins.
 
 - **`columnsOffset` is copied, never computed.** A CSV with the leading
   "Type (Leave Blank)" column reads at offset 0; one without it at -1. Getting
